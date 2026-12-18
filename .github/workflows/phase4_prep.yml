@@ -40,17 +40,17 @@ jobs:
         run: |
           cd /mnt/work/prep
           curl -fL --retry 3 https://marwoelk.de/cmix-neif-2.0/cmix-neif-2.0.tar.gz -o cmix-neif-2.0.tar.gz
+          echo "62da32b97f9909ce5f2d4988a84e1b9cfbff4c9947538cbc6659a2915b024874  cmix-neif-2.0.tar.gz" | sha256sum -c -
           mkdir -p src_clean
           tar -xzf cmix-neif-2.0.tar.gz -C src_clean --strip-components=1
           cd src_clean
-          git init -q
-          git apply "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
-          git apply "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
-          git apply "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
           cd /mnt/work/prep
           cp -a src_clean src_ckpt
 
-          export PROD_BITLSTM_DEFINES="-DPROD_BITLSTM_PERIODIC_RESET=0 -DPROD_BITLSTM_CLEAR_ON_SLOT_SWITCH=1"
+          export PROD_BITLSTM_DEFINES="-DBITLSTM_PERIODIC_RESET=0 -DBITLSTM_RESET_ON_SLOT_SWITCH=1 -DPROD_FWK=12"
 
           echo "=== Building comp9_clean (CMX_CHECKPOINT=0) ==="
           cd /mnt/work/prep/src_clean

@@ -76,44 +76,15 @@ jobs:
             exit 1
           }
 
-          export INPUT_NAME="coder_stream_${PREFIX_BYTES}.bin"
+          export INPUT_NAME="enwik8_${PREFIX_BYTES}.bin"
           export INPUT_PATH="/mnt/work/prep/${INPUT_NAME}"
 
-          python3 - <<PY
-          import os
-          from huggingface_hub import HfApi, hf_hub_download
-          api = HfApi(token=os.environ["HF_TOKEN"])
-          repo = os.environ["HF_REPO"]
-          cache_path = f"phase3/cache/{os.environ['INPUT_NAME']}"
-          try:
-              dl = hf_hub_download(repo_id=repo, repo_type="dataset", filename=cache_path, token=os.environ["HF_TOKEN"])
-              import shutil; os.makedirs(os.path.dirname(os.environ["INPUT_PATH"]), exist_ok=True); shutil.copyfile(dl, os.environ["INPUT_PATH"])
-              print("Downloaded cached", cache_path)
-          except Exception as e:
-              print("Cache miss for", cache_path, ":", e)
-          PY
-
-          if [ ! -f "$INPUT_PATH" ]; then
-            echo "Generating canonical coder_stream.bin from enwik9..."
-            rm -rf /mnt/work/src_prep && mkdir -p /mnt/work/src_prep /mnt/work/enwik9 /mnt/work/enwik9_run
-            tar -xzf /mnt/work/cmix-neif-2.0.tar.gz -C /mnt/work/src_prep --strip-components=1
-            cd /mnt/work/src_prep
-            patch -p1 < "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
-            patch -p1 < "$GITHUB_WORKSPACE/patches/prod_screen_diag.patch"
-            rm -rf pgo_data
-            export PROD_BITLSTM_DEFINES="-DPROD_SCREEN_DIAG=1"
-            bash ./build_and_construct_comp.sh
-
-            curl --fail --show-error --retry 3 -L https://mattmahoney.net/dc/enwik9.zip -o /mnt/work/enwik9.zip
-            unzip -q -o /mnt/work/enwik9.zip enwik9 -d /mnt/work/enwik9
-            rm -f /mnt/work/enwik9.zip
-            test "$(stat -c%s /mnt/work/enwik9/enwik9)" -eq 1000000000
-            cd /mnt/work/enwik9_run
-            CMX_DUMP_CODER_STREAM=/mnt/work/coder_stream.bin /mnt/work/src_prep/run/cmix -e /mnt/work/enwik9/enwik9 /mnt/work/enwik9_run/dummy.out
-            echo "c35d3073eeba70f22a2e08a50202b53eb95466e3e9f1f2702f6f9b3f96fd8718  /mnt/work/coder_stream.bin" | sha256sum -c -
-            mkdir -p /mnt/work/prep
-            head -c "$PREFIX_BYTES" /mnt/work/coder_stream.bin > "$INPUT_PATH"
-          fi
+          curl --fail --show-error --retry 3 -L https://mattmahoney.net/dc/enwik8.zip -o /mnt/work/enwik8.zip
+          mkdir -p /mnt/work/enwik8 /mnt/work/prep
+          unzip -q -o /mnt/work/enwik8.zip enwik8 -d /mnt/work/enwik8
+          rm -f /mnt/work/enwik8.zip
+          echo "2b49720ec4d78c3c9fabaee6e4179a5e997302b3a70029f30f2d582218c024a8  /mnt/work/enwik8/enwik8" | sha256sum -c -
+          head -c "$PREFIX_BYTES" /mnt/work/enwik8/enwik8 > "$INPUT_PATH"
 
           test "$(stat -c%s "$INPUT_PATH")" -eq "$PREFIX_BYTES"
           INPUT_SHA=$(sha256sum "$INPUT_PATH" | awk '{print $1}')

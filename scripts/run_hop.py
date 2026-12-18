@@ -90,6 +90,10 @@ def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path
     wall_s = time.monotonic() - t0
     if ret != 0:
         print(log_path.read_text()[-4000:], flush=True)
+        subprocess.run(["ls", "-la", str(cwd)], check=False)
+        subprocess.run(["sha256sum", str(cmd[0])], check=False)
+        gdb_cmd = ["gdb", "-batch", "-ex", f"run {' '.join(cmd[1:])}", "-ex", "bt", str(cmd[0])]
+        subprocess.run(gdb_cmd, cwd=str(cwd), env=env, check=False)
         raise SystemExit(f"Command failed with exit code {ret}: {' '.join(cmd)}")
     return {
         "wall_s": round(wall_s, 3),

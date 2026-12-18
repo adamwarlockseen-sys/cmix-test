@@ -18,8 +18,7 @@ concurrency:
 env:
   HF_REPO: Utkarsh-X/cmix-ckpt-handoff
   HF_HOME: /mnt/work/hf_home
-  HF_HUB_ENABLE_HF_TRANSFER: "1"
-  HF_TRANSFER_CONCURRENCY: "4"
+  HF_XET_HIGH_PERFORMANCE: "1"
 
 jobs:
   prepare_and_build:
@@ -66,8 +65,8 @@ jobs:
           cp -f weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5 /mnt/work/prep/
           sha256sum /mnt/work/prep/cmix_ckpt
 
-          INPUT_NAME="coder_stream_${PREFIX_BYTES}.bin"
-          INPUT_PATH="/mnt/work/prep/${INPUT_NAME}"
+          export INPUT_NAME="coder_stream_${PREFIX_BYTES}.bin"
+          export INPUT_PATH="/mnt/work/prep/${INPUT_NAME}"
 
           python3 - <<PY
           import os

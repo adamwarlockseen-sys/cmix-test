@@ -27,7 +27,7 @@ jobs:
       - name: Acquire enwik9 and verify canonical SHA-256
         run: |
           cd /mnt/work/prep
-          curl -fL --retry 3 https://mattmahoney.net/dc/enwik9.zip -o enwik9.zip
+          curl -fL --retry 3 -A 'Mozilla/5.0' https://mattmahoney.net/dc/enwik9.zip -o enwik9.zip
           unzip -o enwik9.zip enwik9
           ACTUAL_SHA=$(sha256sum enwik9 | awk '{print $1}')
           ACTUAL_SIZE=$(stat -c%s enwik9)

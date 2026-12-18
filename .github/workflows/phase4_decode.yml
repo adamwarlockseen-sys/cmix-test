@@ -1,0 +1,192 @@
+name: Phase 4 Full enwik9 Chained Decode (archive9 -> enwik9)
+
+on:
+  workflow_dispatch:
+    inputs:
+      archive_repo_path:
+        description: "HF dataset path to archive9 produced by Phase 4 encode"
+        required: true
+      wall_limit_s:
+        description: "Per-hop wall limit in seconds (default 16200 = 4.5h)"
+        required: true
+        default: "16200"
+      resume_prefix:
+        description: "Optional HF prefix to resume from on hop 1"
+        required: false
+        default: ""
+
+env:
+  HF_REPO: Utkarsh-X/cmix-ckpt-handoff
+  HF_HOME: /mnt/work/hf_home
+  HF_XET_HIGH_PERFORMANCE: "1"
+
+jobs:
+  hop_1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+      out_prefix: ${{ steps.run.outputs.out_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and dependencies
+        run: |
+          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
+          python3 -m pip install --break-system-packages huggingface_hub
+      - id: run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          RESUME_ARG=""
+          if [ -n "${{ inputs.resume_prefix }}" ]; then
+            RESUME_ARG="--resume-prefix ${{ inputs.resume_prefix }}"
+          fi
+          python3 scripts/run_phase4_hop.py \
+            --mode decode \
+            --hf-repo "$HF_REPO" \
+            --archive-repo-path "${{ inputs.archive_repo_path }}" \
+            $RESUME_ARG \
+            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_1" \
+            --wall-limit-s "${{ inputs.wall_limit_s }}"
+
+  hop_2:
+    needs: hop_1
+    if: needs.hop_1.outputs.completed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+      out_prefix: ${{ steps.run.outputs.out_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and dependencies
+        run: |
+          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
+          python3 -m pip install --break-system-packages huggingface_hub
+      - id: run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_phase4_hop.py \
+            --mode decode \
+            --hf-repo "$HF_REPO" \
+            --archive-repo-path "${{ inputs.archive_repo_path }}" \
+            --resume-prefix "${{ needs.hop_1.outputs.out_prefix }}" \
+            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_2" \
+            --wall-limit-s "${{ inputs.wall_limit_s }}"
+
+  hop_3:
+    needs: hop_2
+    if: needs.hop_2.outputs.completed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+      out_prefix: ${{ steps.run.outputs.out_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and dependencies
+        run: |
+          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
+          python3 -m pip install --break-system-packages huggingface_hub
+      - id: run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_phase4_hop.py \
+            --mode decode \
+            --hf-repo "$HF_REPO" \
+            --archive-repo-path "${{ inputs.archive_repo_path }}" \
+            --resume-prefix "${{ needs.hop_2.outputs.out_prefix }}" \
+            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_3" \
+            --wall-limit-s "${{ inputs.wall_limit_s }}"
+
+  hop_4:
+    needs: hop_3
+    if: needs.hop_3.outputs.completed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+      out_prefix: ${{ steps.run.outputs.out_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and dependencies
+        run: |
+          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
+          python3 -m pip install --break-system-packages huggingface_hub
+      - id: run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_phase4_hop.py \
+            --mode decode \
+            --hf-repo "$HF_REPO" \
+            --archive-repo-path "${{ inputs.archive_repo_path }}" \
+            --resume-prefix "${{ needs.hop_3.outputs.out_prefix }}" \
+            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_4" \
+            --wall-limit-s "${{ inputs.wall_limit_s }}"
+
+  hop_5:
+    needs: hop_4
+    if: needs.hop_4.outputs.completed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+      out_prefix: ${{ steps.run.outputs.out_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and dependencies
+        run: |
+          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
+          python3 -m pip install --break-system-packages huggingface_hub
+      - id: run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_phase4_hop.py \
+            --mode decode \
+            --hf-repo "$HF_REPO" \
+            --archive-repo-path "${{ inputs.archive_repo_path }}" \
+            --resume-prefix "${{ needs.hop_4.outputs.out_prefix }}" \
+            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_5" \
+            --wall-limit-s "${{ inputs.wall_limit_s }}"
+
+  hop_6:
+    needs: hop_5
+    if: needs.hop_5.outputs.completed != 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    outputs:
+      completed: ${{ steps.run.outputs.completed }}
+      out_prefix: ${{ steps.run.outputs.out_prefix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and dependencies
+        run: |
+          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
+          python3 -m pip install --break-system-packages huggingface_hub
+      - id: run
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_phase4_hop.py \
+            --mode decode \
+            --hf-repo "$HF_REPO" \
+            --archive-repo-path "${{ inputs.archive_repo_path }}" \
+            --resume-prefix "${{ needs.hop_5.outputs.out_prefix }}" \
+            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_6" \
+            --wall-limit-s "${{ inputs.wall_limit_s }}"

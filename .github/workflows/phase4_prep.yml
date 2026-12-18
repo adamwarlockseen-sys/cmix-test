@@ -1,0 +1,103 @@
+name: Phase 4 Prep (Build comp9_clean + comp9_ckpt + Stage enwik9)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  prepare_and_build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      HF_REPO: Utkarsh-X/cmix-ckpt-handoff
+      HF_HOME: /mnt/work/hf_home
+      HF_XET_HIGH_PERFORMANCE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare /mnt/work and toolchain
+        run: |
+          sudo mkdir -p /mnt/work/prep /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-18 lld-18 llvm-18 llvm-18-dev \
+            libzstd-dev zstd python3-pip unzip curl ca-certificates time gdb
+          python3 -m pip install --break-system-packages huggingface_hub hf_transfer
+
+      - name: Acquire enwik9 and verify canonical SHA-256
+        run: |
+          cd /mnt/work/prep
+          curl -fL --retry 3 https://mattmahoney.net/dc/enwik9.zip -o enwik9.zip
+          unzip -o enwik9.zip enwik9
+          ACTUAL_SHA=$(sha256sum enwik9 | awk '{print $1}')
+          ACTUAL_SIZE=$(stat -c%s enwik9)
+          echo "enwik9: ${ACTUAL_SIZE} B sha256=${ACTUAL_SHA}"
+          test "$ACTUAL_SIZE" = "1000000000"
+          test "$ACTUAL_SHA" = "159b85351e5f76e60cbe32e04c677847a9ecba3adc79addab6f4c6c7aa3744bc"
+          rm -f enwik9.zip
+
+      - name: Build comp9_clean (CMX_CHECKPOINT=0) and comp9_ckpt (CMX_CHECKPOINT=1)
+        run: |
+          cd /mnt/work/prep
+          curl -fL --retry 3 https://marwoelk.de/cmix-neif-2.0/cmix-neif-2.0.tar.gz -o cmix-neif-2.0.tar.gz
+          mkdir -p src_clean
+          tar -xzf cmix-neif-2.0.tar.gz -C src_clean --strip-components=1
+          cd src_clean
+          git init -q
+          git apply "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
+          git apply "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
+          git apply "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
+          cd /mnt/work/prep
+          cp -a src_clean src_ckpt
+
+          export PROD_BITLSTM_DEFINES="-DPROD_BITLSTM_PERIODIC_RESET=0 -DPROD_BITLSTM_CLEAR_ON_SLOT_SWITCH=1"
+
+          echo "=== Building comp9_clean (CMX_CHECKPOINT=0) ==="
+          cd /mnt/work/prep/src_clean
+          CMX_CHECKPOINT=0 bash build_and_construct_comp.sh
+          cp -f run/cmix /mnt/work/prep/comp9_clean
+          cp -f run/cmix_orig /mnt/work/prep/cmix_orig_clean
+
+          echo "=== Building comp9_ckpt (CMX_CHECKPOINT=1) ==="
+          cd /mnt/work/prep/src_ckpt
+          CMX_CHECKPOINT=1 bash build_and_construct_comp.sh
+          cp -f run/cmix /mnt/work/prep/comp9_ckpt
+          cp -f run/cmix_orig /mnt/work/prep/cmix_orig_ckpt
+
+      - name: Upload Phase 4 build artifacts and enwik9 to Hugging Face
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+
+          prep = Path("/mnt/work/prep")
+          def sha(p):
+              h = hashlib.sha256()
+              with p.open("rb") as f:
+                  while c := f.read(4*1024*1024): h.update(c)
+              return h.hexdigest()
+
+          manifest = {}
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          for name in ["comp9_clean", "cmix_orig_clean", "comp9_ckpt", "cmix_orig_ckpt", "enwik9"]:
+              p = prep / name
+              manifest[name] = {"bytes": p.stat().st_size, "sha256": sha(p)}
+              api.upload_file(
+                  path_or_fileobj=str(p),
+                  path_in_repo=f"phase4/prep/{name}",
+                  repo_id="Utkarsh-X/cmix-ckpt-handoff",
+                  repo_type="dataset",
+              )
+          mpath = prep / "prep_manifest.json"
+          mpath.write_text(json.dumps(manifest, indent=2))
+          api.upload_file(
+              path_or_fileobj=str(mpath),
+              path_in_repo="phase4/prep/prep_manifest.json",
+              repo_id="Utkarsh-X/cmix-ckpt-handoff",
+              repo_type="dataset",
+          )
+          print(json.dumps(manifest, indent=2), flush=True)
+          PY

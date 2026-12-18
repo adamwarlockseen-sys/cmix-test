@@ -1,0 +1,270 @@
+--- a/src/bit_head.cpp	2026-12-07 18:03:12.212521905 +0000
++++ b/src/bit_head.cpp	2026-12-07 18:03:12.321568583 +0000
+@@ -34,6 +34,16 @@
+ #include "bit_head_weights.h"
+ 
+ namespace bit_head {
++#if PROD_SCREEN_DIAG
++#include <stdio.h>
++static unsigned long long g_diag_periodic_resets = 0;
++static unsigned long long g_diag_switch_resets = 0;
++static int g_diag_trace = -1;
++static inline bool DiagTraceOn() {
++  if (g_diag_trace < 0) g_diag_trace = (std::getenv("CMX_BITL_TRACE") != nullptr) ? 1 : 0;
++  return g_diag_trace != 0;
++}
++#endif
+ namespace {
+ 
+ // Logit-space normaliser.  Same constant as the reference head: it only has
+@@ -638,6 +648,9 @@
+ // weights in force, after a blob with fresh optimiser state (online to online
+ // keeps weights and optimiser).
+ COLD_SIZE_ATTR __attribute__((noinline)) void Head::NextSlot() {
++#if PROD_SCREEN_DIAG
++  const int prev_slot = slot;
++#endif
+   ++slot;
+   trig = 0;
+   prev_bit = 0.5f;
+@@ -647,6 +660,15 @@
+   if (SlotHas(slot)) {
+     LoadBlob();
+   }
++#if PROD_SCREEN_DIAG
++#if BITLSTM_RESET_ON_SLOT_SWITCH
++  ++g_diag_switch_resets;
++#endif
++  if (DiagTraceOn()) {
++    fprintf(stderr, "[BITL_TRACE] switch from=%d to=%d bit_i=%llu nbuf=%d cleared=%d\n",
++            prev_slot, slot, i, nbuf, BITLSTM_RESET_ON_SLOT_SWITCH);
++  }
++#endif
+ }
+ 
+ void Head::Forward() {
+@@ -919,6 +941,12 @@
+   s.prev_bit = 0.5f;
+   s.hid_byte = ~0ULL;
+   s.Build();
++#if PROD_SCREEN_DIAG
++  if (DiagTraceOn()) {
++    fprintf(stderr, "[BITL_TRACE] init slot=%d seq=%d periodic=%d switch_reset=%d\n",
++            s.slot, s.seq, BITLSTM_PERIODIC_RESET, BITLSTM_RESET_ON_SLOT_SWITCH);
++  }
++#endif
+   return true;
+ }
+ 
+@@ -977,6 +1005,9 @@
+   if (s.seq > 0 && (s.tbptt ? (s.nbuf == 0)
+                             : ((s.i % (unsigned long long)s.seq) == 0))) {
+     for (int r = 0; r < s.cells; ++r) { s.h[r] = 0.0f; s.c[r] = 0.0f; }
++#if PROD_SCREEN_DIAG
++    ++g_diag_periodic_resets;
++#endif
+   }
+ #endif
+   // Remember the state the window starts from: the h_prev / c_prev of step 0
+@@ -1105,5 +1136,14 @@
+   s.i = s.i + 1;
+ }
+ 
++#if PROD_SCREEN_DIAG
++void DiagSummary() {
++  if (DiagTraceOn()) {
++    fprintf(stderr, "[BITL_TRACE] summary bit_i=%llu slot=%d periodic_resets=%llu switch_resets=%llu\n",
++            g_head.i, g_head.slot, g_diag_periodic_resets, g_diag_switch_resets);
++  }
++}
++#endif
++
+ }  // namespace bit_head
+ 
+--- a/src/bit_head.h	2026-12-07 18:03:12.212270528 +0000
++++ b/src/bit_head.h	2026-12-07 18:03:12.321129886 +0000
+@@ -134,6 +134,13 @@
+ // Learns from the coded bit and advances all causal state.
+ void Observe(int bit);
+ 
++#ifndef PROD_SCREEN_DIAG
++#define PROD_SCREEN_DIAG 0
++#endif
++#if PROD_SCREEN_DIAG
++void DiagSummary();
++#endif
++
+ // Register the per-byte state vector the head reads as an extra feature
+ // block: the transformer's hidden vector (192 values) in a transformer build.
+ // Call it before Adjust(); passing nullptr (or never calling it) leaves the
+--- a/src/runner.cpp	2026-11-24 19:56:50.486054254 +0000
++++ b/src/runner.cpp	2026-12-07 18:03:12.321851055 +0000
+@@ -99,6 +99,32 @@
+ 
+ 
+ #include <malloc.h>
++#ifndef PROD_SCREEN_DIAG
++#define PROD_SCREEN_DIAG 0
++#endif
++#if PROD_SCREEN_DIAG
++static bool g_screen_stopped_early = false;
++static unsigned long long ScreenStopAt() {
++  const char* v = getenv("CMX_STOP_AT");
++  return (v && *v) ? strtoull(v, nullptr, 10) : 0ULL;
++}
++static bool CopyFileExact(const char* src, const char* dst) {
++  FILE* in = fopen(src, "rb");
++  if (!in) return false;
++  FILE* out = fopen(dst, "wb");
++  if (!out) { fclose(in); return false; }
++  char buf[1 << 16];
++  size_t n;
++  bool ok = true;
++  while ((n = fread(buf, 1, sizeof(buf), in)) > 0) {
++    if (fwrite(buf, 1, n, out) != n) { ok = false; break; }
++  }
++  fclose(in);
++  if (fclose(out) != 0) ok = false;
++  return ok;
++}
++#endif
++
+ #ifndef AUX_BUILD
+ #define AUX_BUILD 0
+ #endif
+@@ -635,6 +661,17 @@
+         console_progress::Tick(pos, input_bytes);
+       }
+       ++pos;
++#if PROD_SCREEN_DIAG
++      const unsigned long long stop_at = ScreenStopAt();
++      if (stop_at > 0 && pos >= stop_at) {
++        g_screen_stopped_early = true;
++        e.Flush();
++        *output_bytes = ftell(os);
++        fprintf(stderr, "[CMX_STOP_AT] input_bytes_consumed=%llu coder_out_bytes=%llu\n", pos, *output_bytes);
++        bit_head::DiagSummary();
++        return;
++      }
++#endif
+     }
+   }
+   e.Flush();
+@@ -657,6 +694,9 @@
+     ts_progress::aut.Report("compress");
+   }
+   *output_bytes = ftell(os);
++#if PROD_SCREEN_DIAG
++  bit_head::DiagSummary();
++#endif
+ }
+ 
+ void Decompress(unsigned long long output_length, FILE* is,
+@@ -752,6 +792,11 @@
+     FILE* dictionary, unsigned long long* input_bytes,
+     unsigned long long* output_bytes,
+     const char* post_wrt_side_path = nullptr) {
++#if PROD_SCREEN_DIAG
++  const char* use_stream = getenv("CMX_USE_CODER_STREAM");
++  const bool reusing_stream = (use_stream && *use_stream);
++  if (!reusing_stream) {
++#endif
+   FILE* data_in = fopen(input_path.c_str(), "rb");
+   if (!data_in) return false;
+   FILE* temp_out = fopen(temp_path.c_str(), "wb");
+@@ -795,9 +840,27 @@
+     return false;
+   }
+ 
++#if PROD_SCREEN_DIAG
++  }
++  const std::string active_stream_path = reusing_stream ? std::string(use_stream) : temp_path;
++#else
++  const std::string active_stream_path = temp_path;
++#endif
+   console_progress::PhaseEnd();   // "preprocessing" ends here
+ 
+-  FILE* temp_in = fopen(temp_path.c_str(), "rb");
++#if PROD_SCREEN_DIAG
++  if (const char* dump_path = getenv("CMX_DUMP_CODER_STREAM")) {
++    if (*dump_path) {
++      if (!CopyFileExact(temp_path.c_str(), dump_path)) return false;
++      fprintf(stderr, "[CMX_DUMP_CODER_STREAM] path=%s bytes=%llu\n", dump_path, (unsigned long long)getFileSize(dump_path));
++      remove(temp_path.c_str());
++      g_screen_stopped_early = true;
++      return true;
++    }
++  }
++#endif
++
++  FILE* temp_in = fopen(active_stream_path.c_str(), "rb");
+   if (!temp_in) return false;
+ 
+   FILE* data_out = fopen(output_path.c_str(), "wb");
+@@ -822,10 +885,17 @@
+   malloc_trim(0);
+   console_progress::PhaseEnd();   // "pretraining ..." ends here
+   Compress(temp_bytes, temp_in, data_out, output_bytes, &p);
++#if PROD_SCREEN_DIAG
++  if (!g_screen_stopped_early && !MetablockInert()) dict_article::Pruefen();
++  fclose(temp_in);
++  fclose(data_out);
++  if (!reusing_stream) remove(temp_path.c_str());
++#else
+   if (!MetablockInert()) dict_article::Pruefen();
+   fclose(temp_in);
+   fclose(data_out);
+   remove(temp_path.c_str());
++#endif
+   return true;
+ }
+ 
+@@ -1079,6 +1149,10 @@
+   if (argv[1][1] == 'e') {
+ #define ENC_FAIL return Help()
+ 
++#if PROD_SCREEN_DIAG
++    const char* use_stream_main = getenv("CMX_USE_CODER_STREAM");
++    if (!(use_stream_main && *use_stream_main)) {
++#endif
+     if (selfextract_comp() != 0) {
+       ENC_FAIL;
+     }
+@@ -1130,8 +1204,17 @@
+     }
+     isbn_check::Pack();
+ 
++#if PROD_SCREEN_DIAG
++    } else {
++      input_path = use_stream_main;
++    }
++#endif
+     // run compression
++#if PROD_SCREEN_DIAG
++    if (!(use_stream_main && *use_stream_main)) input_path = ".ready4cmix";
++#else
+     input_path = ".ready4cmix";
++#endif
+     dictionary = fopen(".dict", "rb");
+     if (!RunCompression(enable_preprocess, input_path, temp_path, output_path,
+         dictionary, &input_bytes, &output_bytes,
+@@ -1140,6 +1223,9 @@
+       ENC_FAIL;
+     }
+ 
++#if PROD_SCREEN_DIAG
++    if (!g_screen_stopped_early) {
++#endif
+     // construct a selfextracting decompressor binary; in the release
+     // configuration
+     //   archive9 = [decoder][container][payload][trailer]
+@@ -1163,6 +1249,9 @@
+     chmod("archive9", 0777);
+ 
+     selfx_clean::AfterCompress();
++#if PROD_SCREEN_DIAG
++    }
++#endif
+ 
+ #undef ENC_FAIL
+   }

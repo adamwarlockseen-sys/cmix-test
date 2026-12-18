@@ -1,0 +1,14 @@
+--- a/src/tf1/opt/model_opt.cpp
++++ b/src/tf1/opt/model_opt.cpp
+@@ -459,7 +459,10 @@
+   // column carries at most one and its steps keep their order; nothing but
+   // fw_apply reads dW.  Every element gets exactly the arithmetic of the
+   // immediate step (col - c*gx, then dx + col*h).
+-  static constexpr int FWK = 4;
++#ifndef PROD_FWK
++#define PROD_FWK 4
++#endif
++  static constexpr int FWK = PROD_FWK;
+   static_assert(FWK >= 1 && FWK <= NL, "more blocks than layers");
+   static constexpr int FWR = 64;   // ring of the last gx vectors (power of two)
+   // Only the FW_TOPK largest codes of a block take part in forward and

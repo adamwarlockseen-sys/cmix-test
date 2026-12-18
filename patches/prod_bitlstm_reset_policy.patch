@@ -1,0 +1,91 @@
+--- a/makefile	2026-11-24 19:56:50.468035137 +0000
++++ b/makefile	2026-12-07 18:03:12.212119024 +0000
+@@ -26,15 +26,16 @@
+ ARCH_FLAGS := -march=x86-64-v3 -mtune=znver2
+ B6_HINTS_DEP := b6hints
+ B6_HINTS_OBJ := dict_derive.o
+-BITL_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
++BITL_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
+ BITL_DEP := bitl
+ BITL_OBJ := bit_head.o
+ BITL_SRC := src/bit_head.cpp
+ CC ?= clang++-18
+ CFLAGS_DEFINES ?= -DSEED=923 -DUPDATE_LIMIT=3000
+-CPPFLAGS_PART-THAT-CAN-BE-SLOW := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -Os -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -Oz -fno-c++-static-destructors
+-CPPFLAGS_PART-THAT-IS-COLD := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -Oz -fdata-sections -ffunction-sections -march=x86-64-v3 -mtune=znver2 -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors
+-CPPFLAGS_PART-THAT-SHOULD-BE-FAST := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -O3 -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors
++PROD_BITLSTM_DEFINES ?=
++CPPFLAGS_PART-THAT-CAN-BE-SLOW := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -Os -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -Oz -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
++CPPFLAGS_PART-THAT-IS-COLD := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -Oz -fdata-sections -ffunction-sections -march=x86-64-v3 -mtune=znver2 -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
++CPPFLAGS_PART-THAT-SHOULD-BE-FAST := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -O3 -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
+ DETNUM_CXXFLAGS := -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -fno-c++-static-destructors
+ DETNUM_DEP := detnum
+ DETNUM_OBJ := detmath.o
+@@ -56,7 +57,7 @@
+ THROW_INC := -include src/throw_stubs.h
+ OKB_EXTRA := 
+ RT_COMPAT_OBJ := glibc_compat.o
+-TF1_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -mrecip=none -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wno-unused-variable -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -fno-c++-static-destructors
++TF1_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -mrecip=none -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wno-unused-variable -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
+ TF1_DEP := tf1
+ TF1_GATE_G1_DEFS := 
+ TF1_OBJ := tf1_engine.o weights_io.o weights_io_compressed.o kernels.o model.o arena_build.o attn.o glue.o kda.o qmat_dense.o qmat_sparse.o model_opt.o tf1_z3.o tf1_prompt.o tf1_gate.o
+--- a/src/bit_head.cpp	2026-11-24 19:56:50.476775679 +0000
++++ b/src/bit_head.cpp	2026-12-07 18:03:12.212521905 +0000
+@@ -641,6 +641,9 @@
+   ++slot;
+   trig = 0;
+   prev_bit = 0.5f;
++#if BITLSTM_RESET_ON_SLOT_SWITCH
++  for (int r = 0; r < cells; ++r) { h[r] = 0.0f; c[r] = 0.0f; }
++#endif
+   if (SlotHas(slot)) {
+     LoadBlob();
+   }
+@@ -968,12 +971,14 @@
+   }
+   if (s.trig != 0 && s.nbuf == 0) s.NextSlot();
+ 
++#if BITLSTM_PERIODIC_RESET
+   // Sequence reset, as in the reference head: the recurrent state is zeroed
+   // at the start of every window of seq bits (seq == 0 would mean never).
+   if (s.seq > 0 && (s.tbptt ? (s.nbuf == 0)
+                             : ((s.i % (unsigned long long)s.seq) == 0))) {
+     for (int r = 0; r < s.cells; ++r) { s.h[r] = 0.0f; s.c[r] = 0.0f; }
+   }
++#endif
+   // Remember the state the window starts from: the h_prev / c_prev of step 0
+   // in the backward pass.
+   // wsh/wsc are read by BackwardWindow() alone - a frozen head has no
+--- a/src/bit_head.h	2026-11-24 19:56:50.476775679 +0000
++++ b/src/bit_head.h	2026-12-07 18:03:12.212270528 +0000
+@@ -109,6 +109,13 @@
+ // Constructed once per compression/decompression run.
+ bool Init();
+ 
++#ifndef BITLSTM_PERIODIC_RESET
++#define BITLSTM_PERIODIC_RESET 1
++#endif
++#ifndef BITLSTM_RESET_ON_SLOT_SWITCH
++#define BITLSTM_RESET_ON_SLOT_SWITCH 0
++#endif
++
+ inline constexpr bool Enabled() { return true; }
+ 
+ inline bool AuxOff() { return vocab_frozen::g_aux; }
+--- a/src/transformer.h	2026-11-24 19:56:50.490296122 +0000
++++ b/src/transformer.h	2026-12-07 18:03:12.212359114 +0000
+@@ -1,6 +1,13 @@
+ #ifndef TRANSFORMER_H_
+ #define TRANSFORMER_H_
+ 
++#ifndef BITLSTM_PERIODIC_RESET
++#define BITLSTM_PERIODIC_RESET 1
++#endif
++#ifndef BITLSTM_RESET_ON_SLOT_SWITCH
++#define BITLSTM_RESET_ON_SLOT_SWITCH 0
++#endif
++
+ 
+ #include "author_block.h"
+ 

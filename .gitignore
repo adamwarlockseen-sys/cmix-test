@@ -1,0 +1,12 @@
+*.token
+access_token
+.env
+.env.*
+*.key
+*.pem
+secrets/
+/mnt/
+work/
+*.cmix
+*.bin
+*.zst

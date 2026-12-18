@@ -1,0 +1,3730 @@
+diff --git a/makefile b/makefile
+index bf4fe46..f01bb1e 100644
+--- a/makefile
++++ b/makefile
+@@ -17,7 +17,20 @@
+ # cosmetic: several files must be compiled with -ffp-model=precise and without
+ # contraction, and the binary is only reproducible when they are.
+ 
+-ADEPTHDET_CXXFLAGS := -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
++CMX_CHECKPOINT ?= 0
++ifeq ($(CMX_CHECKPOINT),1)
++CKPT_FLAGS := -DCMX_CHECKPOINT=1
++CKPT_DEP := ckpt_obj
++CKPT_OBJ := checkpoint.o
++CKPT_LIBS := -lzstd
++else
++CKPT_FLAGS :=
++CKPT_DEP :=
++CKPT_OBJ :=
++CKPT_LIBS :=
++endif
++
++ADEPTHDET_CXXFLAGS := $(CKPT_FLAGS) -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
+ ADEPTHDET_DEP := adepthdet
+ ADEPTHDET_OBJ := adaptive_depth.o
+ ADEPTHDET_SRC := src/adaptive_depth.cpp
+@@ -26,17 +39,17 @@ ALLOC2_OBJ :=
+ ARCH_FLAGS := -march=x86-64-v3 -mtune=znver2
+ B6_HINTS_DEP := b6hints
+ B6_HINTS_OBJ := dict_derive.o
+-BITL_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
++BITL_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES) $(CKPT_FLAGS)
+ BITL_DEP := bitl
+ BITL_OBJ := bit_head.o
+ BITL_SRC := src/bit_head.cpp
+ CC ?= clang++-18
+ CFLAGS_DEFINES ?= -DSEED=923 -DUPDATE_LIMIT=3000
+ PROD_BITLSTM_DEFINES ?=
+-CPPFLAGS_PART-THAT-CAN-BE-SLOW := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -Os -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -Oz -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
+-CPPFLAGS_PART-THAT-IS-COLD := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -Oz -fdata-sections -ffunction-sections -march=x86-64-v3 -mtune=znver2 -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
+-CPPFLAGS_PART-THAT-SHOULD-BE-FAST := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -O3 -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
+-DETNUM_CXXFLAGS := -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -fno-c++-static-destructors
++CPPFLAGS_PART-THAT-CAN-BE-SLOW := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -Os -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -Oz -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES) $(CKPT_FLAGS)
++CPPFLAGS_PART-THAT-IS-COLD := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -Oz -fdata-sections -ffunction-sections -march=x86-64-v3 -mtune=znver2 -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES) $(CKPT_FLAGS)
++CPPFLAGS_PART-THAT-SHOULD-BE-FAST := -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -m64 -Wall -std=c++17 -ffp-model=fast -mrecip=none -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-threadsafe-statics -Wno-unknown-escape-sequence -Wno-unused-variable -Wno-unneeded-internal-declaration -Wno-unused-but-set-variable -Wno-format -march=x86-64-v3 -mtune=znver2 -O3 -fdata-sections -ffunction-sections -fno-unroll-loops -fno-pie -fmerge-all-constants -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES) $(CKPT_FLAGS)
++DETNUM_CXXFLAGS := $(CKPT_FLAGS) -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -fno-c++-static-destructors
+ DETNUM_DEP := detnum
+ DETNUM_OBJ := detmath.o
+ DETNUM_SRC := src/detmath.cpp
+@@ -45,11 +58,11 @@ DET_FP := -ffp-model=fast -mrecip=none
+ FP_MODEL := -ffp-model=fast -mrecip=none
+ LFLAGS := -m64 -fuse-ld=lld-18 -Wl,--gc-sections -Wl,-O2 -std=c++17 -no-pie -Wl,--icf=all -Wl,-z,norelro -Wl,--version-script=runtime_exports.map -Wl,--as-needed -Wl,--build-id=none
+ LINK_ORDER ?= 
+-MXPDET_CXXFLAGS := -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
++MXPDET_CXXFLAGS := $(CKPT_FLAGS) -O2 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
+ MXPDET_DEP := mxpdet
+ MXPDET_OBJ := mixer_precond.o
+ MXPDET_SRC := src/mixer_precond.cpp
+-MXSDET_CXXFLAGS := -Os -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -DNDEBUG -fno-c++-static-destructors
++MXSDET_CXXFLAGS := $(CKPT_FLAGS) -Os -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -DNDEBUG -fno-c++-static-destructors
+ MXSDET_DEP := mxsdet
+ MXSDET_OBJ := final_mix.o
+ MXSDET_SRC := src/final_mix.cpp
+@@ -57,14 +70,14 @@ STRIP_FLAG ?= -s
+ THROW_INC := -include src/throw_stubs.h
+ OKB_EXTRA := 
+ RT_COMPAT_OBJ := glibc_compat.o
+-TF1_CXXFLAGS := -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -mrecip=none -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wno-unused-variable -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES)
++TF1_CXXFLAGS := $(CKPT_FLAGS) -O3 -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -mrecip=none -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wno-unused-variable -DSEED=923 -DUPDATE_LIMIT=3000 -DNDEBUG -fno-c++-static-destructors $(PROD_BITLSTM_DEFINES) $(CKPT_FLAGS)
+ TF1_DEP := tf1
+ TF1_GATE_G1_DEFS := 
+ TF1_OBJ := tf1_engine.o weights_io.o weights_io_compressed.o kernels.o model.o arena_build.o attn.o glue.o kda.o qmat_dense.o qmat_sparse.o model_opt.o tf1_z3.o tf1_prompt.o tf1_gate.o
+ TF1_OZ_FLAGS := -Oz
+ TF1_SRCS := src/tf1/tf1_engine.cpp src/tf1/weights_io.cpp src/tf1/weights_io_compressed.cpp src/tf1/kernels.cpp src/tf1/model.cpp src/tf1/opt/arena_build.cpp src/tf1/opt/attn.cpp src/tf1/opt/glue.cpp src/tf1/opt/kda.cpp src/tf1/opt/qmat_dense.cpp src/tf1/opt/qmat_sparse.cpp src/tf1/opt/model_opt.cpp src/tf1/tf1_z3.cpp src/tf1/tf1_prompt.cpp src/tf1/tf1_gate.cpp
+ TF1_SRCS_OZ := src/tf1/weights_io.cpp src/tf1/weights_io_compressed.cpp src/tf1/opt/arena_build.cpp src/tf1/tf1_prompt.cpp src/tf1/tf1_z3.cpp src/tf1/tf1_gate.cpp
+-WORDLBL_CXXFLAGS := -Os -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
++WORDLBL_CXXFLAGS := $(CKPT_FLAGS) -Os -m64 -std=c++17 -march=x86-64-v3 -mtune=znver2 -fno-pie -fno-direct-access-external-data -fno-rtti -fvisibility=hidden -ffp-model=precise -ffp-contract=off -fno-math-errno -fno-builtin -fno-threadsafe-statics -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables -fdata-sections -ffunction-sections -Wall -Wno-unused-variable -fno-c++-static-destructors
+ WORDLBL_DEP := wordlbl
+ WORDLBL_OBJ := word_label.o
+ WORDLBL_SRC := src/word_label.cpp
+@@ -149,8 +162,11 @@ tf1: $(TF1_SRCS)
+ 	$(CC) $(TF1_CXXFLAGS) $(THROW_INC) -c $(filter-out $(TF1_SRCS_OZ),$(TF1_SRCS))
+ 	$(CC) $(TF1_CXXFLAGS) $(TF1_OZ_FLAGS) $(THROW_INC) -c $(filter $(TF1_SRCS_OZ),$(TF1_SRCS))
+ 
+-cmix: fast slow cold $(RT_COMPAT_OBJ) $(DETNUM_DEP) $(B6_HINTS_DEP) $(BITL_DEP) $(TF1_DEP) $(WORDLBL_DEP) $(ADEPTHDET_DEP) $(ALLOC2_DEP) $(MXSDET_DEP) $(MXPDET_DEP)
+-	$(CC) $(LFLAGS) $(LINK_ORDER) -Wl,-Map=cmix.map bit-context.o bracket-context.o bracket.o byte-mixer.o byte-model.o combined-context.o context-hash.o context-manager.o decoder.o dictionary.o direct-hash.o direct.o encoder.o indirect-hash.o indirect.o interval-hash.o interval.o match.o grammar-match.o mixer-input.o mixer.o nonstationary.o fxcmv1.o ppmd.o predictor.o preprocessor.o r1_reorder_transform.o run-map.o runner.o sigmoid.o sparse.o sse.o $(RT_COMPAT_OBJ) $(DETNUM_OBJ) $(B6_HINTS_OBJ) $(BITL_OBJ) $(TF1_OBJ) $(WORDLBL_OBJ) $(ADEPTHDET_OBJ) $(ALLOC2_OBJ) $(MXSDET_OBJ) $(MXPDET_OBJ) $(STRIP_FLAG) -o cmix
++ckpt_obj: src/checkpoint.cpp src/checkpoint.h
++	$(CC) $(CPPFLAGS_PART-THAT-IS-COLD) $(THROW_INC) -c src/checkpoint.cpp -o checkpoint.o
++
++cmix: fast slow cold $(RT_COMPAT_OBJ) $(DETNUM_DEP) $(B6_HINTS_DEP) $(BITL_DEP) $(TF1_DEP) $(WORDLBL_DEP) $(ADEPTHDET_DEP) $(ALLOC2_DEP) $(MXSDET_DEP) $(MXPDET_DEP) $(CKPT_DEP)
++	$(CC) $(LFLAGS) $(LINK_ORDER) -Wl,-Map=cmix.map bit-context.o bracket-context.o bracket.o byte-mixer.o byte-model.o combined-context.o context-hash.o context-manager.o decoder.o dictionary.o direct-hash.o direct.o encoder.o indirect-hash.o indirect.o interval-hash.o interval.o match.o grammar-match.o mixer-input.o mixer.o nonstationary.o fxcmv1.o ppmd.o predictor.o preprocessor.o r1_reorder_transform.o run-map.o runner.o sigmoid.o sparse.o sse.o $(RT_COMPAT_OBJ) $(DETNUM_OBJ) $(B6_HINTS_OBJ) $(BITL_OBJ) $(TF1_OBJ) $(WORDLBL_OBJ) $(ADEPTHDET_OBJ) $(ALLOC2_OBJ) $(MXSDET_OBJ) $(MXPDET_OBJ) $(CKPT_OBJ) $(CKPT_LIBS) $(STRIP_FLAG) -o cmix
+ 	rm -f *.o
+ 
+ # sstrip drops the section header table and .shstrtab from the linked ELF
+diff --git a/src/arena_alloc.h b/src/arena_alloc.h
+index 031448e..c9532b2 100644
+--- a/src/arena_alloc.h
++++ b/src/arena_alloc.h
+@@ -14,6 +14,12 @@
+ #include <sys/mman.h>
+ #include <unistd.h>
+ #include "page_registry.h"
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
++#if CMX_CHECKPOINT
++#include <vector>
++#endif
+ 
+ namespace arena {
+ 
+@@ -26,6 +32,10 @@ struct Bump {
+   unsigned long long angefordert = 0; // bytes requested, before rounding up
+   unsigned long long bloecke = 0;     // chunks mapped
+   unsigned long long block_bytes = 0;
++#if CMX_CHECKPOINT
++  struct CkptChunk { char* base; size_t size; };
++  std::vector<CkptChunk> ckpt_chunks;
++#endif
+ 
+   static const size_t kAlign = (size_t)64;
+   static const size_t kChunk = ((size_t)64) << 20;
+@@ -52,11 +62,66 @@ struct Bump {
+     end = base + n;
+     ++bloecke;
+     block_bytes += n;
++#if CMX_CHECKPOINT
++    ckpt_chunks.push_back({base, n});
++#endif
+   }
+ 
+   // Hands out n bytes: 16-byte aligned below 256 bytes, else 64-byte aligned.
+   // The length grows to the 16-byte grid only (as in glibc); the alignment is
+   // applied to the pointer.
++#if CMX_CHECKPOINT
++  bool PtrToLoc(const void* p, uint32_t* idx, uint64_t* off) const {
++    if (!p) { *idx = ~0u; *off = 0; return true; }
++    const char* cp = static_cast<const char*>(p);
++    for (uint32_t i = 0; i < static_cast<uint32_t>(ckpt_chunks.size()); ++i) {
++      if (cp >= ckpt_chunks[i].base && cp <= ckpt_chunks[i].base + ckpt_chunks[i].size) {
++        *idx = i; *off = static_cast<uint64_t>(cp - ckpt_chunks[i].base);
++        return true;
++      }
++    }
++    return false;
++  }
++  void* LocToPtr(uint32_t idx, uint64_t off) const {
++    if (idx == ~0u) return nullptr;
++    if (idx >= ckpt_chunks.size() || off > ckpt_chunks[idx].size) return nullptr;
++    return ckpt_chunks[idx].base + off;
++  }
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint32_t n = static_cast<uint32_t>(ckpt_chunks.size());
++    uint32_t cur_idx = ~0u; uint64_t cur_off = 0;
++    if (!PtrToLoc(cur, &cur_idx, &cur_off)) return false;
++    if (!w->WritePod(n) || !w->WritePod(cur_idx) || !w->WritePod(cur_off) ||
++        !w->WritePod(vergeben) || !w->WritePod(angefordert)) return false;
++    for (uint32_t i = 0; i < n; ++i) {
++      uint64_t sz = static_cast<uint64_t>(ckpt_chunks[i].size);
++      uint64_t used = (i == cur_idx) ? cur_off : sz;
++      if (!w->WritePod(sz) || !w->WritePod(used)) return false;
++      if (used > 0 && !w->WriteRaw(ckpt_chunks[i].base, static_cast<size_t>(used))) return false;
++    }
++    return true;
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint32_t n = 0, cur_idx = ~0u;
++    uint64_t cur_off = 0;
++    if (!r->ReadPod(&n) || !r->ReadPod(&cur_idx) || !r->ReadPod(&cur_off) ||
++        !r->ReadPod(&vergeben) || !r->ReadPod(&angefordert)) return false;
++    while (ckpt_chunks.size() < n) {
++      NeuerBlock(kChunk);
++    }
++    for (uint32_t i = 0; i < n; ++i) {
++      uint64_t sz = 0, used = 0;
++      if (!r->ReadPod(&sz) || !r->ReadPod(&used)) return false;
++      if (sz != ckpt_chunks[i].size || used > sz) return false;
++      if (used > 0 && !r->ReadRaw(ckpt_chunks[i].base, static_cast<size_t>(used))) return false;
++    }
++    if (cur_idx != ~0u) {
++      cur = ckpt_chunks[cur_idx].base + cur_off;
++      end = ckpt_chunks[cur_idx].base + ckpt_chunks[cur_idx].size;
++    }
++    return true;
++  }
++#endif
+   void* Hole(size_t n) {
+     angefordert += n;
+     size_t a = kAlign;
+diff --git a/src/bit_head.cpp b/src/bit_head.cpp
+index e861b8d..04468dd 100644
+--- a/src/bit_head.cpp
++++ b/src/bit_head.cpp
+@@ -1105,5 +1105,63 @@ void Observe(int bit) {
+   s.i = s.i + 1;
+ }
+ 
++
++#if CMX_CHECKPOINT
++bool CheckpointSave(ckpt::Writer* w) {
++  auto& s = g_head;
++  const int C = Head::cells;
++  if (!w->WriteTag(ckpt::TAG_BITHEAD)) return false;
++  if (!w->WritePod(s.b1t) || !w->WritePod(s.b2t) || !w->WritePod(s.agrp) ||
++      !w->WritePod(s.nvalid) || !w->WritePod(s.bout) || !w->WritePod(s.m1bout) ||
++      !w->WritePod(s.m2bout) || !w->WritePod(s.prev_bit) || !w->WritePod(s.i) ||
++      !w->WritePod(s.delta) || !w->WritePod(s.t) || !w->WritePod(s.skip) ||
++      !w->WritePod(s.hid_byte) || !w->WritePod(s.slot) || !w->WritePod(s.seen3) ||
++      !w->WritePod(s.trig) || !w->WritePod(s.sd_sum) || !w->WritePod(s.pend_sd) ||
++      !w->WritePod(s.nbuf) || !w->WritePod(s.gbout) || !w->WritePod(s.hid_proj) ||
++      !w->WritePod(s.aux_n_hid)) return false;
++  if (s.hid_proj && s.hidC) {
++    if (!w->WriteRaw(s.hidC, sizeof(float) * static_cast<size_t>(Head::nhid))) return false;
++  }
++  auto wf = [&](float* ptr, int n) -> bool {
++    return n <= 0 || !ptr || w->WriteRaw(ptr, sizeof(float) * static_cast<size_t>(n));
++  };
++  return wf(s.win, C * Head::inw) && wf(s.bin, C) &&
++         wf(s.wih, 4 * C * C) && wf(s.whh, 4 * C * C) &&
++         wf(s.bg, 4 * C) && wf(s.wout, C) &&
++         wf(s.h, C) && wf(s.c, C) && wf(s.hprev, C) && wf(s.cprev, C) &&
++         wf(s.x, Head::inw) && wf(s.z, C) && wf(s.sg, C) && wf(s.a, C) &&
++         wf(s.gi, C) && wf(s.gf, C) && wf(s.gg, C) && wf(s.go, C) && wf(s.tc, C) &&
++         wf(s.pre, 4 * C) && wf(s.dpre, 4 * C) && wf(s.da, C) &&
++         wf(s.sd_ring, 64);
++}
++bool CheckpointLoad(ckpt::Reader* r) {
++  auto& s = g_head;
++  const int C = Head::cells;
++  if (!r->ExpectTag(ckpt::TAG_BITHEAD)) return false;
++  int saved_hid_proj = 0, saved_aux_n_hid = 0;
++  if (!r->ReadPod(&s.b1t) || !r->ReadPod(&s.b2t) || !r->ReadPod(&s.agrp) ||
++      !r->ReadPod(&s.nvalid) || !r->ReadPod(&s.bout) || !r->ReadPod(&s.m1bout) ||
++      !r->ReadPod(&s.m2bout) || !r->ReadPod(&s.prev_bit) || !r->ReadPod(&s.i) ||
++      !r->ReadPod(&s.delta) || !r->ReadPod(&s.t) || !r->ReadPod(&s.skip) ||
++      !r->ReadPod(&s.hid_byte) || !r->ReadPod(&s.slot) || !r->ReadPod(&s.seen3) ||
++      !r->ReadPod(&s.trig) || !r->ReadPod(&s.sd_sum) || !r->ReadPod(&s.pend_sd) ||
++      !r->ReadPod(&s.nbuf) || !r->ReadPod(&s.gbout) || !r->ReadPod(&saved_hid_proj) ||
++      !r->ReadPod(&saved_aux_n_hid)) return false;
++  if (saved_hid_proj && s.hidC) {
++    if (!r->ReadRaw(s.hidC, sizeof(float) * static_cast<size_t>(Head::nhid))) return false;
++  }
++  auto rf = [&](float* ptr, int n) -> bool {
++    return n <= 0 || !ptr || r->ReadRaw(ptr, sizeof(float) * static_cast<size_t>(n));
++  };
++  return rf(s.win, C * Head::inw) && rf(s.bin, C) &&
++         rf(s.wih, 4 * C * C) && rf(s.whh, 4 * C * C) &&
++         rf(s.bg, 4 * C) && rf(s.wout, C) &&
++         rf(s.h, C) && rf(s.c, C) && rf(s.hprev, C) && rf(s.cprev, C) &&
++         rf(s.x, Head::inw) && rf(s.z, C) && rf(s.sg, C) && rf(s.a, C) &&
++         rf(s.gi, C) && rf(s.gf, C) && rf(s.gg, C) && rf(s.go, C) && rf(s.tc, C) &&
++         rf(s.pre, 4 * C) && rf(s.dpre, 4 * C) && rf(s.da, C) &&
++         rf(s.sd_ring, 64);
++}
++#endif
+ }  // namespace bit_head
+ 
+diff --git a/src/bit_head.h b/src/bit_head.h
+index a53a547..8edbba1 100644
+--- a/src/bit_head.h
++++ b/src/bit_head.h
+@@ -1,3 +1,6 @@
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
+ #ifndef BIT_HEAD_H_
+ #define BIT_HEAD_H_
+ 
+@@ -161,6 +164,10 @@ void Shutdown();
+ int Cells();
+ int NumParams();
+ 
++#if CMX_CHECKPOINT
++bool CheckpointSave(ckpt::Writer* w);
++bool CheckpointLoad(ckpt::Reader* r);
++#endif
+ }  // namespace bit_head
+ 
+ #endif
+diff --git a/src/checkpoint.cpp b/src/checkpoint.cpp
+new file mode 100644
+index 0000000..ddcfba7
+--- /dev/null
++++ b/src/checkpoint.cpp
+@@ -0,0 +1,540 @@
++#include "checkpoint.h"
++
++#if CMX_CHECKPOINT
++
++#include <errno.h>
++#include <fcntl.h>
++#include <stdlib.h>
++#include <time.h>
++#include <unistd.h>
++#include <sys/mman.h>
++#include <zstd.h>
++
++namespace ckpt {
++
++bool g_lookahead_active = false;
++Sha256* g_lookahead_sha = nullptr;
++bool g_zero_holes_on_read = false;
++
++namespace {
++
++constexpr size_t kIoBufBytes = 4u * 1024u * 1024u;
++constexpr uint64_t kSyncIntervalBytes = 64ULL * 1024ULL * 1024ULL;
++
++inline uint32_t RotR(uint32_t x, uint32_t n) {
++  return (x >> n) | (x << (32 - n));
++}
++
++void Sha256Transform(uint32_t state[8], const uint8_t block[64]) {
++  static const uint32_t k[64] = {
++    0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u, 0xab1c5ed5u,
++    0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u,
++    0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
++    0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u,
++    0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u,
++    0xa2bfe8a1u, 0xa81a664bu, 0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
++    0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
++    0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u
++  };
++  uint32_t w[64];
++  for (int i = 0; i < 16; ++i) {
++    w[i] = (uint32_t(block[i * 4]) << 24) | (uint32_t(block[i * 4 + 1]) << 16) |
++           (uint32_t(block[i * 4 + 2]) << 8) | uint32_t(block[i * 4 + 3]);
++  }
++  for (int i = 16; i < 64; ++i) {
++    uint32_t s0 = RotR(w[i - 15], 7) ^ RotR(w[i - 15], 18) ^ (w[i - 15] >> 3);
++    uint32_t s1 = RotR(w[i - 2], 17) ^ RotR(w[i - 2], 19) ^ (w[i - 2] >> 10);
++    w[i] = w[i - 16] + s0 + w[i - 7] + s1;
++  }
++  uint32_t a = state[0], b = state[1], c = state[2], d = state[3];
++  uint32_t e = state[4], f = state[5], g = state[6], h = state[7];
++  for (int i = 0; i < 64; ++i) {
++    uint32_t S1 = RotR(e, 6) ^ RotR(e, 11) ^ RotR(e, 25);
++    uint32_t ch = (e & f) ^ ((~e) & g);
++    uint32_t temp1 = h + S1 + ch + k[i] + w[i];
++    uint32_t S0 = RotR(a, 2) ^ RotR(a, 13) ^ RotR(a, 22);
++    uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
++    uint32_t temp2 = S0 + maj;
++    h = g; g = f; f = e; e = d + temp1;
++    d = c; c = b; b = a; a = temp1 + temp2;
++  }
++  state[0] += a; state[1] += b; state[2] += c; state[3] += d;
++  state[4] += e; state[5] += f; state[6] += g; state[7] += h;
++}
++
++bool WriteAllFd(int fd, const uint8_t* p, size_t n) {
++  size_t off = 0;
++  while (off < n) {
++    ssize_t w = ::write(fd, p + off, n - off);
++    if (w < 0) {
++      if (errno == EINTR) continue;
++      return false;
++    }
++    off += static_cast<size_t>(w);
++  }
++  return true;
++}
++
++bool ParseU64Field(const char* buf, const char* key, uint64_t* out) {
++  char pat[128];
++  snprintf(pat, sizeof(pat), "\"%s\"", key);
++  const char* p = strstr(buf, pat);
++  if (!p) return false;
++  p = strchr(p + strlen(pat), ':');
++  if (!p) return false;
++  ++p;
++  while (*p == ' ' || *p == '\t') ++p;
++  char* end = nullptr;
++  unsigned long long val = strtoull(p, &end, 10);
++  if (end == p) return false;
++  *out = static_cast<uint64_t>(val);
++  return true;
++}
++
++bool ParseI32Field(const char* buf, const char* key, int32_t* out) {
++  char pat[128];
++  snprintf(pat, sizeof(pat), "\"%s\"", key);
++  const char* p = strstr(buf, pat);
++  if (!p) return false;
++  p = strchr(p + strlen(pat), ':');
++  if (!p) return false;
++  ++p;
++  while (*p == ' ' || *p == '\t') ++p;
++  char* end = nullptr;
++  long val = strtol(p, &end, 10);
++  if (end == p) return false;
++  *out = static_cast<int32_t>(val);
++  return true;
++}
++
++bool ParseStrField(const char* buf, const char* key, char* out, size_t cap) {
++  char pat[128];
++  snprintf(pat, sizeof(pat), "\"%s\"", key);
++  const char* p = strstr(buf, pat);
++  if (!p) return false;
++  p = strchr(p + strlen(pat), ':');
++  if (!p) return false;
++  p = strchr(p, '"');
++  if (!p) return false;
++  ++p;
++  const char* q = strchr(p, '"');
++  if (!q) return false;
++  size_t len = static_cast<size_t>(q - p);
++  if (len >= cap) len = cap - 1;
++  memcpy(out, p, len);
++  out[len] = '\0';
++  return true;
++}
++
++}  // namespace
++
++void Sha256::Reset() {
++  state[0] = 0x6a09e667u; state[1] = 0xbb67ae85u;
++  state[2] = 0x3c6ef372u; state[3] = 0xa54ff53au;
++  state[4] = 0x510e527fu; state[5] = 0x9b05688cu;
++  state[6] = 0x1f83d9abu; state[7] = 0x5be0cd19u;
++  count = 0;
++}
++
++void Sha256::Update(const void* data, size_t len) {
++  const uint8_t* p = static_cast<const uint8_t*>(data);
++  size_t idx = static_cast<size_t>(count & 63ULL);
++  count += len;
++  size_t i = 0;
++  if (idx > 0 && idx + len >= 64) {
++    memcpy(buf + idx, p, 64 - idx);
++    Sha256Transform(state, buf);
++    i = 64 - idx;
++    idx = 0;
++  }
++  while (i + 64 <= len) {
++    Sha256Transform(state, p + i);
++    i += 64;
++  }
++  if (i < len) {
++    memcpy(buf + idx, p + i, len - i);
++  }
++}
++
++void Sha256::Final(uint8_t digest[32]) {
++  uint64_t bit_len = count * 8ULL;
++  uint8_t pad = 0x80;
++  Update(&pad, 1);
++  uint8_t zero = 0;
++  while ((count & 63ULL) != 56ULL) Update(&zero, 1);
++  uint8_t len_be[8];
++  for (int i = 0; i < 8; ++i) len_be[i] = static_cast<uint8_t>((bit_len >> (56 - 8 * i)) & 0xff);
++  Update(len_be, 8);
++  for (int i = 0; i < 8; ++i) {
++    digest[i * 4 + 0] = static_cast<uint8_t>((state[i] >> 24) & 0xff);
++    digest[i * 4 + 1] = static_cast<uint8_t>((state[i] >> 16) & 0xff);
++    digest[i * 4 + 2] = static_cast<uint8_t>((state[i] >> 8) & 0xff);
++    digest[i * 4 + 3] = static_cast<uint8_t>(state[i] & 0xff);
++  }
++}
++
++void Sha256::FinalHex(char out_hex[65]) {
++  static const char hex[] = "0123456789abcdef";
++  uint8_t d[32];
++  Final(d);
++  for (int i = 0; i < 32; ++i) {
++    out_hex[i * 2] = hex[(d[i] >> 4) & 0xf];
++    out_hex[i * 2 + 1] = hex[d[i] & 0xf];
++  }
++  out_hex[64] = '\0';
++}
++
++bool Sha256File(const char* path, uint64_t max_bytes, char out_hex[65]) {
++  int fd = ::open(path, O_RDONLY);
++  if (fd < 0) return false;
++  uint8_t* buf = static_cast<uint8_t*>(malloc(1024u * 1024u));
++  if (!buf) { ::close(fd); return false; }
++  Sha256 sha;
++  uint64_t rem = max_bytes;
++  while (rem > 0) {
++    size_t want = rem < (1024u * 1024u) ? static_cast<size_t>(rem) : (1024u * 1024u);
++    ssize_t r = ::read(fd, buf, want);
++    if (r < 0) {
++      if (errno == EINTR) continue;
++      free(buf); ::close(fd); return false;
++    }
++    if (r == 0) break;
++    sha.Update(buf, static_cast<size_t>(r));
++    rem -= static_cast<uint64_t>(r);
++  }
++  free(buf);
++  ::close(fd);
++  if (max_bytes != ~0ULL && rem != 0) return false;
++  sha.FinalHex(out_hex);
++  return true;
++}
++
++Writer::~Writer() {
++  if (!closed_) {
++    char dummy1[65], dummy2[65];
++    Close(dummy1, dummy2);
++  }
++  if (zs_) ZSTD_freeCStream(zs_);
++  if (out_buf_) free(out_buf_);
++  if (fd_ >= 0) ::close(fd_);
++}
++
++bool Writer::Open(const char* path, int zstd_level) {
++  fd_ = ::open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
++  if (fd_ < 0) return false;
++  zs_ = ZSTD_createCStream();
++  if (!zs_) return false;
++  ZSTD_CCtx_setParameter(zs_, ZSTD_c_compressionLevel, zstd_level);
++  ZSTD_CCtx_setParameter(zs_, ZSTD_c_nbWorkers, 0);
++  ZSTD_CCtx_setParameter(zs_, ZSTD_c_checksumFlag, 1);
++  out_cap_ = kIoBufBytes;
++  out_buf_ = static_cast<uint8_t*>(malloc(out_cap_));
++  if (!out_buf_) return false;
++  bytes_written_ = 0;
++  last_synced_ = 0;
++  next_sync_at_ = kSyncIntervalBytes;
++  raw_sha_.Reset();
++  file_sha_.Reset();
++  closed_ = false;
++  return true;
++}
++
++bool Writer::FlushOutChunk(const void* data, size_t len) {
++  if (len == 0) return true;
++  if (!WriteAllFd(fd_, static_cast<const uint8_t*>(data), len)) return false;
++  file_sha_.Update(data, len);
++  bytes_written_ += len;
++  if (bytes_written_ >= next_sync_at_) {
++    uint64_t sync_len = bytes_written_ - last_synced_;
++    sync_file_range(fd_, static_cast<off_t>(last_synced_), static_cast<off_t>(sync_len),
++                    SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
++    posix_fadvise(fd_, static_cast<off_t>(last_synced_), static_cast<off_t>(sync_len), POSIX_FADV_DONTNEED);
++    last_synced_ = bytes_written_;
++    next_sync_at_ = bytes_written_ + kSyncIntervalBytes;
++  }
++  return true;
++}
++
++static bool IsZeroPage(const uint8_t* p, size_t len) {
++  size_t i = 0;
++  for (; i + 8 <= len; i += 8) {
++    uint64_t v;
++    memcpy(&v, p + i, 8);
++    if (v != 0) return false;
++  }
++  for (; i < len; ++i) {
++    if (p[i] != 0) return false;
++  }
++  return true;
++}
++
++bool Writer::WriteZeroInitRaw(const void* data, size_t n) {
++  const uint8_t* p = static_cast<const uint8_t*>(data);
++  const size_t kPage = 4096;
++  size_t off = 0;
++  while (off < n) {
++    size_t z_start = off;
++    while (off < n) {
++      size_t len = (n - off < kPage) ? (n - off) : kPage;
++      if (!IsZeroPage(p + off, len)) break;
++      off += len;
++    }
++    uint64_t zbytes = static_cast<uint64_t>(off - z_start);
++    size_t nz_start = off;
++    while (off < n) {
++      size_t len = (n - off < kPage) ? (n - off) : kPage;
++      if (IsZeroPage(p + off, len)) break;
++      off += len;
++    }
++    uint64_t nzbytes = static_cast<uint64_t>(off - nz_start);
++    if (!WritePod(zbytes) || !WritePod(nzbytes)) return false;
++    if (nzbytes > 0 && !WriteRaw(p + nz_start, static_cast<size_t>(nzbytes))) return false;
++  }
++  return true;
++}
++
++bool Writer::WriteRaw(const void* data, size_t n) {
++  if (n == 0) return true;
++  raw_sha_.Update(data, n);
++  ZSTD_inBuffer in = {data, n, 0};
++  while (in.pos < in.size) {
++    ZSTD_outBuffer out = {out_buf_, out_cap_, 0};
++    size_t rc = ZSTD_compressStream2(zs_, &out, &in, ZSTD_e_continue);
++    if (ZSTD_isError(rc)) return false;
++    if (!FlushOutChunk(out_buf_, out.pos)) return false;
++  }
++  return true;
++}
++
++bool Writer::WriteBytes(const void* data, uint64_t n) {
++  if (!WritePod(n)) return false;
++  if (n > 0) return WriteRaw(data, static_cast<size_t>(n));
++  return true;
++}
++
++bool Writer::Close(char raw_sha_hex[65], char file_sha_hex[65]) {
++  if (closed_) return false;
++  ZSTD_inBuffer empty = {nullptr, 0, 0};
++  for (;;) {
++    ZSTD_outBuffer out = {out_buf_, out_cap_, 0};
++    size_t rc = ZSTD_compressStream2(zs_, &out, &empty, ZSTD_e_end);
++    if (ZSTD_isError(rc)) return false;
++    if (!FlushOutChunk(out_buf_, out.pos)) return false;
++    if (rc == 0) break;
++  }
++  if (bytes_written_ > last_synced_) {
++    uint64_t rem = bytes_written_ - last_synced_;
++    sync_file_range(fd_, static_cast<off_t>(last_synced_), static_cast<off_t>(rem),
++                    SYNC_FILE_RANGE_WAIT_BEFORE | SYNC_FILE_RANGE_WRITE | SYNC_FILE_RANGE_WAIT_AFTER);
++    posix_fadvise(fd_, static_cast<off_t>(last_synced_), static_cast<off_t>(rem), POSIX_FADV_DONTNEED);
++  }
++  ::fdatasync(fd_);
++  ::close(fd_);
++  fd_ = -1;
++  closed_ = true;
++  raw_sha_.FinalHex(raw_sha_hex);
++  file_sha_.FinalHex(file_sha_hex);
++  return true;
++}
++
++Reader::~Reader() {
++  if (ds_) ZSTD_freeDStream(ds_);
++  if (in_buf_) free(in_buf_);
++  if (fd_ >= 0) ::close(fd_);
++}
++
++bool Reader::Open(const char* path) {
++  fd_ = ::open(path, O_RDONLY);
++  if (fd_ < 0) return false;
++  ds_ = ZSTD_createDStream();
++  if (!ds_) return false;
++  in_cap_ = kIoBufBytes;
++  in_buf_ = static_cast<uint8_t*>(malloc(in_cap_));
++  if (!in_buf_) return false;
++  in_pos_ = 0;
++  in_size_ = 0;
++  eof_ = false;
++  raw_sha_.Reset();
++  closed_ = false;
++  return true;
++}
++
++bool Reader::ReadZeroInitRaw(void* data, size_t n) {
++  uint8_t* p = static_cast<uint8_t*>(data);
++  size_t off = 0;
++  while (off < n) {
++    uint64_t zbytes = 0, nzbytes = 0;
++    if (!ReadPod(&zbytes) || !ReadPod(&nzbytes)) return false;
++    if (zbytes > n - off) return false;
++    if (g_zero_holes_on_read && zbytes > 0) {
++      if (zbytes <= 131072ULL) {
++        memset(p + off, 0, static_cast<size_t>(zbytes));
++      } else {
++        uintptr_t st = reinterpret_cast<uintptr_t>(p + off);
++        uintptr_t en = st + static_cast<uintptr_t>(zbytes);
++        uintptr_t ps = (st + 4095ULL) & ~4095ULL;
++        uintptr_t pe = en & ~4095ULL;
++        if (ps > st) memset(reinterpret_cast<void*>(st), 0, ps - st);
++        if (pe > ps) madvise(reinterpret_cast<void*>(ps), pe - ps, MADV_DONTNEED);
++        if (en > pe) memset(reinterpret_cast<void*>(pe), 0, en - pe);
++      }
++    }
++    off += static_cast<size_t>(zbytes);
++    if (nzbytes > n - off) return false;
++    if (nzbytes > 0) {
++      if (!ReadRaw(p + off, static_cast<size_t>(nzbytes))) return false;
++      off += static_cast<size_t>(nzbytes);
++    }
++  }
++  return true;
++}
++
++bool Reader::ReadRaw(void* data, size_t n) {
++  if (n == 0) return true;
++  ZSTD_outBuffer out = {data, n, 0};
++  while (out.pos < out.size) {
++    if (in_pos_ >= in_size_) {
++      if (eof_) return false;
++      ssize_t r = ::read(fd_, in_buf_, in_cap_);
++      if (r < 0) {
++        if (errno == EINTR) continue;
++        return false;
++      }
++      if (r == 0) {
++        eof_ = true;
++        return false;
++      }
++      in_pos_ = 0;
++      in_size_ = static_cast<size_t>(r);
++    }
++    ZSTD_inBuffer in = {in_buf_, in_size_, in_pos_};
++    size_t rc = ZSTD_decompressStream(ds_, &out, &in);
++    if (ZSTD_isError(rc)) return false;
++    in_pos_ = in.pos;
++    if (in_pos_ == in_size_) {
++      posix_fadvise(fd_, 0, 0, POSIX_FADV_DONTNEED);
++    }
++  }
++  raw_sha_.Update(data, n);
++  return true;
++}
++
++bool Reader::ExpectTag(uint32_t expected_tag) {
++  uint32_t tag = 0;
++  if (!ReadPod(&tag)) return false;
++  if (tag != expected_tag) {
++    fprintf(stderr, "[CMX_CKPT] tag mismatch: got 0x%08x expected 0x%08x\n", tag, expected_tag);
++    return false;
++  }
++  return true;
++}
++
++bool Reader::ReadBytesExact(void* dst, uint64_t expected_n) {
++  uint64_t n = 0;
++  if (!ReadPod(&n)) return false;
++  if (n != expected_n) {
++    fprintf(stderr, "[CMX_CKPT] byte-len mismatch: got %llu expected %llu\n",
++            static_cast<unsigned long long>(n), static_cast<unsigned long long>(expected_n));
++    return false;
++  }
++  if (n > 0) return ReadRaw(dst, static_cast<size_t>(n));
++  return true;
++}
++
++bool Reader::Close(char raw_sha_hex[65]) {
++  if (closed_) return false;
++  ::close(fd_);
++  fd_ = -1;
++  closed_ = true;
++  raw_sha_.FinalHex(raw_sha_hex);
++  return true;
++}
++
++bool Manifest::WriteJson(const char* path) const {
++  FILE* f = fopen(path, "wb");
++  if (!f) return false;
++  fprintf(f,
++          "{\n"
++          "  \"version\": %d,\n"
++          "  \"mode\": \"%s\",\n"
++          "  \"pos\": %llu,\n"
++          "  \"total_bytes\": %llu,\n"
++          "  \"archive_bytes\": %llu,\n"
++          "  \"restored_bytes\": %llu,\n"
++          "  \"sem_pb\": %d,\n"
++          "  \"lookahead_bytes\": %llu,\n"
++          "  \"raw_stream_sha256\": \"%s\",\n"
++          "  \"checkpoint_sha256\": \"%s\",\n"
++          "  \"archive_prefix_sha256\": \"%s\",\n"
++          "  \"expected_next_10k_sha256\": \"%s\"\n"
++          "}\n",
++          version, mode,
++          static_cast<unsigned long long>(pos),
++          static_cast<unsigned long long>(total_bytes),
++          static_cast<unsigned long long>(archive_bytes),
++          static_cast<unsigned long long>(restored_bytes),
++          sem_pb,
++          static_cast<unsigned long long>(lookahead_bytes),
++          raw_stream_sha256, checkpoint_sha256, archive_prefix_sha256, expected_next_10k_sha256);
++  bool ok = (ferror(f) == 0);
++  if (fclose(f) != 0) ok = false;
++  return ok;
++}
++
++bool Manifest::ReadJson(const char* path) {
++  FILE* f = fopen(path, "rb");
++  if (!f) return false;
++  char buf[4096];
++  size_t n = fread(buf, 1, sizeof(buf) - 1, f);
++  fclose(f);
++  buf[n] = '\0';
++  uint64_t v = 0;
++  if (!ParseU64Field(buf, "version", &v)) return false;
++  version = static_cast<int>(v);
++  return ParseStrField(buf, "mode", mode, sizeof(mode)) &&
++         ParseU64Field(buf, "pos", &pos) &&
++         ParseU64Field(buf, "total_bytes", &total_bytes) &&
++         ParseU64Field(buf, "archive_bytes", &archive_bytes) &&
++         ParseU64Field(buf, "restored_bytes", &restored_bytes) &&
++         ParseI32Field(buf, "sem_pb", &sem_pb) &&
++         ParseU64Field(buf, "lookahead_bytes", &lookahead_bytes) &&
++         ParseStrField(buf, "raw_stream_sha256", raw_stream_sha256, sizeof(raw_stream_sha256)) &&
++         ParseStrField(buf, "checkpoint_sha256", checkpoint_sha256, sizeof(checkpoint_sha256)) &&
++         ParseStrField(buf, "archive_prefix_sha256", archive_prefix_sha256, sizeof(archive_prefix_sha256)) &&
++         ParseStrField(buf, "expected_next_10k_sha256", expected_next_10k_sha256, sizeof(expected_next_10k_sha256));
++}
++
++Config LoadConfig() {
++  Config cfg;
++  cfg.start_epoch = static_cast<uint64_t>(time(nullptr));
++  if (const char* v = getenv("CMX_CKPT_AT")) cfg.ckpt_at = strtoull(v, nullptr, 10);
++  if (const char* v = getenv("CMX_CKPT_DEADLINE_EPOCH")) cfg.deadline_epoch = strtoull(v, nullptr, 10);
++  if (const char* v = getenv("CMX_CKPT_WALL_LIMIT_S")) cfg.wall_limit_s = strtoull(v, nullptr, 10);
++  if (const char* v = getenv("CMX_CKPT_ZSTD_LEVEL")) cfg.zstd_level = atoi(v);
++  if (const char* v = getenv("CMX_CKPT_VERIFY_10K")) cfg.verify_10k = atoi(v);
++  if (const char* v = getenv("CMX_CKPT_OUT_DIR")) {
++    snprintf(cfg.out_dir, sizeof(cfg.out_dir), "%s", v);
++  } else {
++    snprintf(cfg.out_dir, sizeof(cfg.out_dir), ".");
++  }
++  if (const char* v = getenv("CMX_CKPT_RESUME_DIR")) {
++    snprintf(cfg.resume_dir, sizeof(cfg.resume_dir), "%s", v);
++  }
++  return cfg;
++}
++
++bool ShouldCheckpoint(const Config& cfg, uint64_t pos) {
++  if (cfg.ckpt_at > 0 && pos >= cfg.ckpt_at) return true;
++  if (cfg.deadline_epoch > 0 || cfg.wall_limit_s > 0) {
++    if ((pos & 1023ULL) == 0) {
++      uint64_t now = static_cast<uint64_t>(time(nullptr));
++      if (cfg.deadline_epoch > 0 && now >= cfg.deadline_epoch) return true;
++      if (cfg.wall_limit_s > 0 && (now - cfg.start_epoch) >= cfg.wall_limit_s) return true;
++    }
++  }
++  return false;
++}
++
++}  // namespace ckpt
++
++#endif  // CMX_CHECKPOINT
+diff --git a/src/checkpoint.h b/src/checkpoint.h
+new file mode 100644
+index 0000000..275c6fa
+--- /dev/null
++++ b/src/checkpoint.h
+@@ -0,0 +1,186 @@
++#ifndef CMX_CHECKPOINT_H_
++#define CMX_CHECKPOINT_H_
++
++#ifndef CMX_CHECKPOINT
++#define CMX_CHECKPOINT 0
++#endif
++
++#if CMX_CHECKPOINT
++
++#include <stdint.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <string.h>
++#include <vector>
++
++typedef struct ZSTD_CCtx_s ZSTD_CStream;
++typedef struct ZSTD_DCtx_s ZSTD_DStream;
++
++namespace ckpt {
++
++enum : uint32_t {
++  TAG_HEADER    = 0x434D5831u,
++  TAG_RUNNER    = 0x52554E31u,
++  TAG_CODER     = 0x434F4431u,
++  TAG_BITHEAD   = 0x42495431u,
++  TAG_PREDICTOR = 0x50524531u,
++  TAG_TF1       = 0x54463131u,
++  TAG_PPMD      = 0x50504D31u,
++  TAG_FXCM      = 0x46584331u,
++  TAG_MODELS    = 0x4D4F4431u,
++  TAG_MIXERS    = 0x4D495831u,
++  TAG_END       = 0x454E4431u,
++};
++
++struct Sha256 {
++  uint32_t state[8];
++  uint64_t count;
++  uint8_t buf[64];
++
++  Sha256() { Reset(); }
++  void Reset();
++  void Update(const void* data, size_t len);
++  void Final(uint8_t digest[32]);
++  void FinalHex(char out_hex[65]);
++};
++
++bool Sha256File(const char* path, uint64_t max_bytes, char out_hex[65]);
++
++class Writer {
++ public:
++  Writer() = default;
++  ~Writer();
++  Writer(const Writer&) = delete;
++  Writer& operator=(const Writer&) = delete;
++
++  bool Open(const char* path, int zstd_level);
++  bool WriteRaw(const void* data, size_t n);
++  bool WriteZeroInitRaw(const void* data, size_t n);
++  bool WriteTag(uint32_t tag) { return WritePod(tag); }
++
++  template <typename T>
++  bool WritePod(const T& v) {
++    return WriteRaw(&v, sizeof(T));
++  }
++
++  bool WriteBytes(const void* data, uint64_t n);
++
++  template <typename T>
++  bool WriteVec(const std::vector<T>& v) {
++    uint64_t n = static_cast<uint64_t>(v.size());
++    if (!WritePod(n)) return false;
++    if (n > 0) {
++      if (!WriteRaw(v.data(), static_cast<size_t>(n) * sizeof(T))) return false;
++    }
++    return true;
++  }
++
++  bool Close(char raw_sha_hex[65], char file_sha_hex[65]);
++
++ private:
++  bool FlushOutChunk(const void* data, size_t len);
++
++  int fd_ = -1;
++  ZSTD_CStream* zs_ = nullptr;
++  uint8_t* out_buf_ = nullptr;
++  size_t out_cap_ = 0;
++  uint64_t bytes_written_ = 0;
++  uint64_t next_sync_at_ = 0;
++  uint64_t last_synced_ = 0;
++  Sha256 raw_sha_;
++  Sha256 file_sha_;
++  bool closed_ = true;
++};
++
++class Reader {
++ public:
++  Reader() = default;
++  ~Reader();
++  Reader(const Reader&) = delete;
++  Reader& operator=(const Reader&) = delete;
++
++  bool Open(const char* path);
++  bool ReadRaw(void* data, size_t n);
++  bool ReadZeroInitRaw(void* data, size_t n);
++  bool ExpectTag(uint32_t expected_tag);
++
++  template <typename T>
++  bool ReadPod(T* v) {
++    return ReadRaw(v, sizeof(T));
++  }
++
++  bool ReadBytesExact(void* dst, uint64_t expected_n);
++
++  template <typename T>
++  bool ReadVec(std::vector<T>* v) {
++    uint64_t n = 0;
++    if (!ReadPod(&n)) return false;
++    v->resize(static_cast<size_t>(n));
++    if (n > 0) {
++      if (!ReadRaw(v->data(), static_cast<size_t>(n) * sizeof(T))) return false;
++    }
++    return true;
++  }
++
++  bool Close(char raw_sha_hex[65]);
++
++ private:
++  int fd_ = -1;
++  ZSTD_DStream* ds_ = nullptr;
++  uint8_t* in_buf_ = nullptr;
++  size_t in_cap_ = 0;
++  size_t in_pos_ = 0;
++  size_t in_size_ = 0;
++  bool eof_ = false;
++  Sha256 raw_sha_;
++  bool closed_ = true;
++};
++
++struct Manifest {
++  int version = 1;
++  char mode[16] = {0};
++  uint64_t pos = 0;
++  uint64_t total_bytes = 0;
++  uint64_t archive_bytes = 0;
++  uint64_t restored_bytes = 0;
++  int32_t sem_pb = 0;
++  uint64_t lookahead_bytes = 0;
++  char raw_stream_sha256[65] = {0};
++  char checkpoint_sha256[65] = {0};
++  char archive_prefix_sha256[65] = {0};
++  char expected_next_10k_sha256[65] = {0};
++
++  bool WriteJson(const char* path) const;
++  bool ReadJson(const char* path);
++};
++
++struct Config {
++  uint64_t ckpt_at = 0;
++  uint64_t deadline_epoch = 0;
++  uint64_t wall_limit_s = 0;
++  uint64_t start_epoch = 0;
++  int zstd_level = 1;
++  int verify_10k = 1;
++  char out_dir[512] = {0};
++  char resume_dir[512] = {0};
++};
++
++Config LoadConfig();
++bool ShouldCheckpoint(const Config& cfg, uint64_t pos);
++
++// Non-destructive scratch lookahead state: when true, Encoder/Decoder
++// suppress disk I/O and feed each coded/decoded p32 into g_lookahead_sha.
++extern bool g_lookahead_active;
++extern Sha256* g_lookahead_sha;
++extern bool g_zero_holes_on_read;
++
++inline void LookaheadFeedP32(uint32_t p32) {
++  if (g_lookahead_active && g_lookahead_sha) {
++    g_lookahead_sha->Update(&p32, sizeof(p32));
++  }
++}
++
++}  // namespace ckpt
++
++#endif  // CMX_CHECKPOINT
++#endif  // CMX_CHECKPOINT_H_
+diff --git a/src/coder/decoder.cpp b/src/coder/decoder.cpp
+index 58f5d01..9e63f6e 100644
+--- a/src/coder/decoder.cpp
++++ b/src/coder/decoder.cpp
+@@ -45,11 +45,21 @@ int Decoder::Decode() {
+                           p_->bitl_m1raw_, p_->bitl_override_);
+     bb_bitl = p_->bitl_override_ ? 0 : 1;
+   }
++#if CMX_CHECKPOINT
++  const unsigned int ckpt_p32 = p_->SemCorrect(floor_.P32(p,
++      p_->bitl_override_,
++      p_->AdepthSkipped() ? 1 : 0,
++      bb_bitl, p_->bb_z_, p_->bitl_m1raw_, bit_head::MetaOff() ? 1 : 0,
++      (31 - __builtin_clz(p_->BbBitCtx() | 1u)) & 7));
++  ckpt::LookaheadFeedP32(ckpt_p32);
++  const unsigned int xmid = floor_stage::Mid(x1_, x2_, ckpt_p32);
++#else
+   const unsigned int xmid = floor_stage::Mid(x1_, x2_, p_->SemCorrect(floor_.P32(p,
+       p_->bitl_override_,
+       p_->AdepthSkipped() ? 1 : 0,
+       bb_bitl, p_->bb_z_, p_->bitl_m1raw_, bit_head::MetaOff() ? 1 : 0,
+       (31 - __builtin_clz(p_->BbBitCtx() | 1u)) & 7)));
++#endif
+   int bit = 0;
+   if (x_ <= xmid) {
+     bit = 1;
+@@ -102,3 +112,29 @@ void Decoder::ObserveKnownByte(unsigned int byte) {
+   }
+   invariants::g_injected_byte = 0;
+ }
++
++#if CMX_CHECKPOINT
++bool Decoder::CheckpointSave(ckpt::Writer* w) {
++  uint64_t ar_off = static_cast<uint64_t>(ftello(is_));
++  return w->WriteTag(ckpt::TAG_CODER) &&
++         w->WritePod(ar_off) &&
++         w->WritePod(x1_) &&
++         w->WritePod(x2_) &&
++         w->WritePod(x_) &&
++         w->WritePod(floor_);
++}
++
++bool Decoder::CheckpointLoad(ckpt::Reader* r) {
++  uint64_t ar_off = 0;
++  if (!r->ExpectTag(ckpt::TAG_CODER) ||
++      !r->ReadPod(&ar_off) ||
++      !r->ReadPod(&x1_) ||
++      !r->ReadPod(&x2_) ||
++      !r->ReadPod(&x_) ||
++      !r->ReadPod(&floor_)) {
++    return false;
++  }
++  if (fseeko(is_, static_cast<off_t>(ar_off), SEEK_SET) != 0) return false;
++  return true;
++}
++#endif
+diff --git a/src/coder/decoder.h b/src/coder/decoder.h
+index c3e9851..89970c9 100644
+--- a/src/coder/decoder.h
++++ b/src/coder/decoder.h
+@@ -7,6 +7,9 @@
+ #include "../char_rate.h"
+ #include "../run_mode.h"
+ #include "../floor_stage.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ class Decoder {
+  public:
+@@ -19,6 +22,10 @@ class Decoder {
+     p_->ObserveTfOnlyByte(byte);
+   }
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w);
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   int ReadByte();
+   unsigned int Discretize(float p);
+diff --git a/src/coder/encoder.cpp b/src/coder/encoder.cpp
+index c729966..b93c573 100644
+--- a/src/coder/encoder.cpp
++++ b/src/coder/encoder.cpp
+@@ -17,6 +17,9 @@ __attribute__((cold)) Encoder::Encoder(FILE* os, Predictor* p) : os_(os), x1_(0)
+ // cold: once per coded byte, off the bit path; the PGO profile has no record
+ // of this form of the function.
+ __attribute__((cold)) void Encoder::WriteByte(unsigned int byte) {
++#if CMX_CHECKPOINT
++  if (ckpt::g_lookahead_active) return;
++#endif
+   out_[out_n_++] = (char)byte;
+   if (out_n_ == sizeof out_) {
+     fwrite(out_, 1, out_n_, os_);
+@@ -46,11 +49,21 @@ void Encoder::Encode(int bit) {
+                           p_->bitl_m1raw_, p_->bitl_override_);
+     bb_bitl = p_->bitl_override_ ? 0 : 1;
+   }
++#if CMX_CHECKPOINT
++  const unsigned int ckpt_p32 = p_->SemCorrect(floor_.P32(p,
++      p_->bitl_override_,
++      p_->AdepthSkipped() ? 1 : 0,
++      bb_bitl, p_->bb_z_, p_->bitl_m1raw_, bit_head::MetaOff() ? 1 : 0,
++      (31 - __builtin_clz(p_->BbBitCtx() | 1u)) & 7));
++  ckpt::LookaheadFeedP32(ckpt_p32);
++  const unsigned int xmid = floor_stage::Mid(x1_, x2_, ckpt_p32);
++#else
+   const unsigned int xmid = floor_stage::Mid(x1_, x2_, p_->SemCorrect(floor_.P32(p,
+       p_->bitl_override_,
+       p_->AdepthSkipped() ? 1 : 0,
+       bb_bitl, p_->bb_z_, p_->bitl_m1raw_, bit_head::MetaOff() ? 1 : 0,
+       (31 - __builtin_clz(p_->BbBitCtx() | 1u)) & 7)));
++#endif
+   if (bit) {
+     x2_ = xmid;
+   } else {
+@@ -119,3 +132,35 @@ __attribute__((cold)) void Encoder::Flush() {   // cold: once per run, no profil
+   total_out_ += out_n_;
+   out_n_ = 0;
+ }
++
++#if CMX_CHECKPOINT
++bool Encoder::CheckpointSave(ckpt::Writer* w) {
++  if (out_n_ > 0) {
++    fwrite(out_, 1, out_n_, os_);
++    total_out_ += out_n_;
++    out_n_ = 0;
++  }
++  fflush(os_);
++  uint64_t disk_off = static_cast<uint64_t>(ftello(os_));
++  return w->WriteTag(ckpt::TAG_CODER) &&
++         w->WritePod(total_out_) &&
++         w->WritePod(disk_off) &&
++         w->WritePod(x1_) &&
++         w->WritePod(x2_) &&
++         w->WritePod(floor_);
++}
++
++bool Encoder::CheckpointLoad(ckpt::Reader* r) {
++  uint64_t disk_off = 0;
++  if (!r->ExpectTag(ckpt::TAG_CODER) ||
++      !r->ReadPod(&total_out_) ||
++      !r->ReadPod(&disk_off) ||
++      !r->ReadPod(&x1_) ||
++      !r->ReadPod(&x2_) ||
++      !r->ReadPod(&floor_)) {
++    return false;
++  }
++  out_n_ = 0;
++  return true;
++}
++#endif
+diff --git a/src/coder/encoder.h b/src/coder/encoder.h
+index ce766b8..1bc3c98 100644
+--- a/src/coder/encoder.h
++++ b/src/coder/encoder.h
+@@ -8,6 +8,9 @@
+ #include "../char_rate.h"
+ #include "../run_mode.h"
+ #include "../floor_stage.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ class Encoder {
+  public:
+@@ -24,6 +27,10 @@ class Encoder {
+   void EndTraceByte();
+   void Flush();
+   size_t OutputSize() { return total_out_ + out_n_;}
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w);
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   void WriteByte(unsigned int byte);
+   unsigned int Discretize(float p);
+diff --git a/src/context-manager.cpp b/src/context-manager.cpp
+index 3f729d1..176bfd4 100644
+--- a/src/context-manager.cpp
++++ b/src/context-manager.cpp
+@@ -281,3 +281,34 @@ void ContextManager::UpdateContexts(int bit) {
+   mx16=(recent_bytes_[1])*256+long_bit_context_;
+   mx17=(b3stream&0x3f)*256+long_bit_context_;// 7f or 3f
+ }
++
++#if CMX_CHECKPOINT
++bool ContextManager::CheckpointSave(ckpt::Writer* w) const {
++  const char* pod_start = reinterpret_cast<const char*>(&bit_context_);
++  size_t pod_bytes = offsetof(ContextManager, history_) - offsetof(ContextManager, bit_context_);
++  if (!w->WriteRaw(pod_start, pod_bytes) ||
++      !w->WriteVec(history_) || !w->WriteVec(shared_map_) ||
++      !w->WriteVec(words_) || !w->WriteVec(recent_bytes_) ||
++      !w->WriteVec(hashes_ind1) || !w->WriteVec(hashes_ind4) ||
++      !w->WriteVec(hashes_ind2) || !w->WriteVec(hashes_ind3) ||
++      !w->WriteVec(hashes_ind5)) return false;
++  for (const auto& c : context_hash_contexts_) if (!c.CkptSaveCtx(w)) return false;
++  for (const auto& c : sparse_contexts_) if (!c.CkptSaveCtx(w)) return false;
++  for (const auto& c : bracket_contexts_) if (!c.CkptSave(w)) return false;
++  return true;
++}
++bool ContextManager::CheckpointLoad(ckpt::Reader* r) {
++  char* pod_start = reinterpret_cast<char*>(&bit_context_);
++  size_t pod_bytes = offsetof(ContextManager, history_) - offsetof(ContextManager, bit_context_);
++  if (!r->ReadRaw(pod_start, pod_bytes) ||
++      !r->ReadVec(&history_) || !r->ReadVec(&shared_map_) ||
++      !r->ReadVec(&words_) || !r->ReadVec(&recent_bytes_) ||
++      !r->ReadVec(&hashes_ind1) || !r->ReadVec(&hashes_ind4) ||
++      !r->ReadVec(&hashes_ind2) || !r->ReadVec(&hashes_ind3) ||
++      !r->ReadVec(&hashes_ind5)) return false;
++  for (auto& c : context_hash_contexts_) if (!c.CkptLoadCtx(r)) return false;
++  for (auto& c : sparse_contexts_) if (!c.CkptLoadCtx(r)) return false;
++  for (auto& c : bracket_contexts_) if (!c.CkptLoad(r)) return false;
++  return true;
++}
++#endif
+diff --git a/src/context-manager.h b/src/context-manager.h
+index f711514..89bd22c 100644
+--- a/src/context-manager.h
++++ b/src/context-manager.h
+@@ -18,6 +18,9 @@
+ #include "dense_index.h"
+ #include "transformer.h"
+ #include "transformer_gate_ctx.h"
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
+ 
+ #include <cmath>
+ #include "ds/SmallVector.h"
+@@ -107,6 +110,10 @@ struct ContextManager {
+   // (fx3-cmix-llakhani, Run #5, GPL-3.0).  Lossless.
+   std::vector<std::uint8_t>  hashes_ind1,hashes_ind4;
+   std::vector<std::uint32_t> hashes_ind2,hashes_ind3,hashes_ind5;
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+   RunMap run_map_;
+   Nonstationary nonstationary_;
+ };
+diff --git a/src/contexts/bracket-context.h b/src/contexts/bracket-context.h
+index b383ae1..9289f89 100644
+--- a/src/contexts/bracket-context.h
++++ b/src/contexts/bracket-context.h
+@@ -15,6 +15,10 @@ class BracketContext : public Context {
+       int stack_limit);
+   void Update();
+   bool IsEqual(const BracketContext* p) const;
++#if CMX_CHECKPOINT
++  bool CkptSave(ckpt::Writer* w) const { return CkptSaveCtx(w) && w->WriteVec(active_) && w->WriteVec(distance_); }
++  bool CkptLoad(ckpt::Reader* r) { return CkptLoadCtx(r) && r->ReadVec(&active_) && r->ReadVec(&distance_); }
++#endif
+ 
+  private:
+   const unsigned int& byte_;
+diff --git a/src/contexts/context.h b/src/contexts/context.h
+index befdbc8..12d1263 100644
+--- a/src/contexts/context.h
++++ b/src/contexts/context.h
+@@ -1,5 +1,8 @@
+ #ifndef CONTEXT_H
+ #define CONTEXT_H
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ class Context {
+  public:
+@@ -10,6 +13,10 @@ class Context {
+   // see there).
+   const unsigned long long& GetContext() const { return context_; }
+   unsigned long long Size() const { return size_; }
++#if CMX_CHECKPOINT
++  bool CkptSaveCtx(ckpt::Writer* w) const { return w->WritePod(context_); }
++  bool CkptLoadCtx(ckpt::Reader* r) { return r->ReadPod(&context_); }
++#endif
+ 
+  protected:
+   void Update() {}
+diff --git a/src/mixer/byte-mixer.h b/src/mixer/byte-mixer.h
+index cfccd02..0449f50 100644
+--- a/src/mixer/byte-mixer.h
++++ b/src/mixer/byte-mixer.h
+@@ -19,6 +19,10 @@ class Tf1Slot : public ByteModel {
+   // 0 = neutral or off; read by Predictor::KtxSelect for the transformer slot
+   // only (the fast-weight slot is the same class)
+   unsigned int KtxLive() const { return ktx_live_; }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const { return ByteModel::CheckpointSave(w) && w->WritePod(ktx_live_); }
++  bool CheckpointLoad(ckpt::Reader* r) { return ByteModel::CheckpointLoad(r) && r->ReadPod(&ktx_live_); }
++#endif
+  private:
+   unsigned int ktx_live_ = 0;
+ };
+diff --git a/src/mixer/mixer.cpp b/src/mixer/mixer.cpp
+index a1c8fb5..ea184f4 100644
+--- a/src/mixer/mixer.cpp
++++ b/src/mixer/mixer.cpp
+@@ -352,3 +352,69 @@ void PerceiveBankX(Mixer* m, unsigned int count, int bit, const float* xt) {
+   for (unsigned int k = 0; k < live; ++k) m[idx[k]].BankTrainExtra(upd[k]);
+ }
+ 
++
++#if CMX_CHECKPOINT
++namespace {
++bool SaveRowLoc(ckpt::Writer* w, const arena_row_t& row) {
++  uint32_t idx = 0; uint64_t off = 0;
++  if (!arena::G().PtrToLoc(row.p_, &idx, &off)) return false;
++  uint64_t n = static_cast<uint64_t>(row.n_);
++  return w->WritePod(idx) && w->WritePod(off) && w->WritePod(n);
++}
++bool LoadRowLoc(ckpt::Reader* r, arena_row_t* row) {
++  uint32_t idx = 0; uint64_t off = 0, n = 0;
++  if (!r->ReadPod(&idx) || !r->ReadPod(&off) || !r->ReadPod(&n)) return false;
++  void* p = arena::G().LocToPtr(idx, off);
++  if (idx != ~0u && !p) return false;
++  row->p_ = static_cast<mixw_t*>(p);
++  row->n_ = static_cast<size_t>(n);
++  return true;
++}
++}  // namespace
++
++bool Mixer::CheckpointSave(ckpt::Writer* w) const {
++  if (!w->WritePod(e2e_err_) || !w->WritePod(e2e_use_) ||
++      !w->WritePod(p_) || !w->WritePod(learning_rate_) ||
++      !w->WritePod(mxlr_g_) || !w->WritePod(steps_) ||
++      !w->WritePod(mixw_lines_) || !w->WritePod(mixw_xlines_) ||
++      !w->WritePod(mixw_full_)) return false;
++  if (!SaveRowLoc(w, context_base_.weights) ||
++      !SaveRowLoc(w, context_base_.extra_weights)) return false;
++  uint64_t map_sz = static_cast<uint64_t>(context_map_.size());
++  if (!w->WritePod(map_sz)) return false;
++  for (const auto& kv : context_map_) {
++    uint32_t k = kv.first;
++    if (!w->WritePod(k) ||
++        !SaveRowLoc(w, kv.second.weights) ||
++        !SaveRowLoc(w, kv.second.extra_weights)) return false;
++  }
++  return true;
++}
++
++bool Mixer::CheckpointLoad(ckpt::Reader* r) {
++  if (!r->ReadPod(&e2e_err_) || !r->ReadPod(&e2e_use_) ||
++      !r->ReadPod(&p_) || !r->ReadPod(&learning_rate_) ||
++      !r->ReadPod(&mxlr_g_) || !r->ReadPod(&steps_) ||
++      !r->ReadPod(&mixw_lines_) || !r->ReadPod(&mixw_xlines_) ||
++      !r->ReadPod(&mixw_full_)) return false;
++  if (!LoadRowLoc(r, &context_base_.weights) ||
++      !LoadRowLoc(r, &context_base_.extra_weights)) return false;
++  uint64_t map_sz = 0;
++  if (!r->ReadPod(&map_sz)) return false;
++  context_map_.clear();
++  for (uint64_t i = 0; i < map_sz; ++i) {
++    uint32_t k = 0;
++    ContextData cd(0, 0);
++    if (!r->ReadPod(&k) ||
++        !LoadRowLoc(r, &cd.weights) ||
++        !LoadRowLoc(r, &cd.extra_weights)) return false;
++    context_map_.emplace(k, cd);
++  }
++  primed_data_ = nullptr;
++  bank_data_ = nullptr;
++  simd_cached_data_ = nullptr;
++  simd_cached_ctx_ = ~0ULL;
++  simd_cache_valid_ = false;
++  return true;
++}
++#endif
+diff --git a/src/mixer/mixer.h b/src/mixer/mixer.h
+index 634ee77..17b7d27 100644
+--- a/src/mixer/mixer.h
++++ b/src/mixer/mixer.h
+@@ -12,6 +12,9 @@
+ #include "../mixer_bank.h"
+ #include "../build_guards.h"
+ #include "../arena_alloc.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ #include "../mixer_chain.h"
+ 
+ #include "../mixer_lr_restart.h"
+@@ -50,6 +53,10 @@ class Mixer {
+   bool BankPrepUpdate(int bit, float* update_out);
+   void BankTrainExtra(float update);
+   mixw_t* BankWRow() { return &bank_data_->weights[0]; }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+   const float* BankInputs() const { return &inputs_[0]; }
+   unsigned int BankN() const { return inputs_size_; }
+ 
+diff --git a/src/mixer/sse.cpp b/src/mixer/sse.cpp
+index 9766e9d..757f4ae 100644
+--- a/src/mixer/sse.cpp
++++ b/src/mixer/sse.cpp
+@@ -366,3 +366,12 @@ void SSE::Perceive(int bit) {
+ void SSE::PerceiveContextOnly(int bit) {
+   sse_->M_AdvanceContext(bit);
+ }
++
++#if CMX_CHECKPOINT
++bool SSE::CheckpointSave(ckpt::Writer* w) const {
++  return w->WriteRaw(sse_, sizeof(SSE_sh::M_T1));
++}
++bool SSE::CheckpointLoad(ckpt::Reader* r) {
++  return r->ReadRaw(sse_, sizeof(SSE_sh::M_T1));
++}
++#endif
+diff --git a/src/mixer/sse.h b/src/mixer/sse.h
+index 985d739..44cfeb4 100644
+--- a/src/mixer/sse.h
++++ b/src/mixer/sse.h
+@@ -2,6 +2,9 @@
+ #define SSE_H
+ 
+ #include "../char_rate.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ namespace SSE_sh {
+   struct M_T1;
+@@ -15,6 +18,10 @@ class SSE {
+   void Perceive(int bit);
+   void PerceiveContextOnly(int bit);
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   SSE_sh::M_T1* sse_;
+ };
+diff --git a/src/models/bracket.cpp b/src/models/bracket.cpp
+index 2c14432..2cd6e57 100644
+--- a/src/models/bracket.cpp
++++ b/src/models/bracket.cpp
+@@ -69,3 +69,27 @@ void Bracket::ByteUpdate() {
+   ByteModel::ByteUpdate();
+ }
+ 
++
++#if CMX_CHECKPOINT
++bool Bracket::CheckpointSave(ckpt::Writer* w) const {
++  if (!ByteModel::CheckpointSave(w)) return false;
++  if (!w->WritePod(brackets_) || !w->WriteVec(active_) || !w->WriteVec(distance_)) return false;
++  uint64_t n = static_cast<uint64_t>(stats_.size());
++  if (!w->WritePod(n)) return false;
++  for (uint64_t i = 0; i < n; ++i) {
++    if (!w->WriteVec(stats_[i])) return false;
++  }
++  return true;
++}
++bool Bracket::CheckpointLoad(ckpt::Reader* r) {
++  if (!ByteModel::CheckpointLoad(r)) return false;
++  if (!r->ReadPod(&brackets_) || !r->ReadVec(&active_) || !r->ReadVec(&distance_)) return false;
++  uint64_t n = 0;
++  if (!r->ReadPod(&n)) return false;
++  stats_.resize(static_cast<size_t>(n));
++  for (uint64_t i = 0; i < n; ++i) {
++    if (!r->ReadVec(&stats_[i])) return false;
++  }
++  return true;
++}
++#endif
+diff --git a/src/models/bracket.h b/src/models/bracket.h
+index a02845f..5596fdd 100644
+--- a/src/models/bracket.h
++++ b/src/models/bracket.h
+@@ -2,6 +2,9 @@
+ #define BRACKET_H
+ 
+ #include "byte-model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include "../attributes.h"
+ #include <vector>
+@@ -13,6 +16,10 @@ class Bracket : public ByteModel {
+       int stats_limit, const std::vector<bool>& vocab);
+   void ByteUpdate();
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   unsigned char brackets_[256];
+   unsigned int distance_limit_, stack_limit_, stats_limit_;
+diff --git a/src/models/byte-model.cpp b/src/models/byte-model.cpp
+index 489261e..a17de5e 100644
+--- a/src/models/byte-model.cpp
++++ b/src/models/byte-model.cpp
+@@ -53,3 +53,24 @@ void ByteModel::ByteUpdate() {
+     probs_[vocab_bittests::g_blocked[k]] = 0;
+   }
+ }
++
++#if CMX_CHECKPOINT
++bool ByteModel::CheckpointSave(ckpt::Writer* w) const {
++  uint64_t pn = static_cast<uint64_t>(probs_.size());
++  uint64_t on = static_cast<uint64_t>(outputs_.size());
++  return w->WritePod(top_) && w->WritePod(mid_) && w->WritePod(bot_) &&
++         w->WritePod(pn) && (pn == 0 || w->WriteRaw(&probs_[0], static_cast<size_t>(pn) * sizeof(float))) &&
++         w->WritePod(on) && (on == 0 || w->WriteRaw(&outputs_[0], static_cast<size_t>(on) * sizeof(float)));
++}
++bool ByteModel::CheckpointLoad(ckpt::Reader* r) {
++  uint64_t pn = 0, on = 0;
++  if (!r->ReadPod(&top_) || !r->ReadPod(&mid_) || !r->ReadPod(&bot_)) return false;
++  if (!r->ReadPod(&pn)) return false;
++  if (probs_.size() != static_cast<size_t>(pn)) probs_.resize(static_cast<size_t>(pn));
++  if (pn > 0 && !r->ReadRaw(&probs_[0], static_cast<size_t>(pn) * sizeof(float))) return false;
++  if (!r->ReadPod(&on)) return false;
++  if (outputs_.size() != static_cast<size_t>(on)) outputs_.resize(static_cast<size_t>(on));
++  if (on > 0 && !r->ReadRaw(&outputs_[0], static_cast<size_t>(on) * sizeof(float))) return false;
++  return true;
++}
++#endif
+diff --git a/src/models/byte-model.h b/src/models/byte-model.h
+index 42b99ec..d793aa5 100644
+--- a/src/models/byte-model.h
++++ b/src/models/byte-model.h
+@@ -2,6 +2,9 @@
+ #define BYTE_MODEL_H
+ 
+ #include "model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include <valarray>
+ #include <vector>
+@@ -17,6 +20,10 @@ class ByteModel : public Model {
+   // the live byte interval [bot_, top_] (read by Predictor::MlPath)
+   int Lx1Bot() const { return bot_; }
+   int Lx1Top() const { return top_; }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  protected:
+   void ByteUpdate();
+   int top_, mid_, bot_;
+diff --git a/src/models/direct.cpp b/src/models/direct.cpp
+index 240c342..81f2907 100644
+--- a/src/models/direct.cpp
++++ b/src/models/direct.cpp
+@@ -50,3 +50,20 @@ void Direct::Perceive(int bit) {
+       (bit - predictions_[byte_context_][bit_context_]) * divisor;
+ }
+ 
++
++#if CMX_CHECKPOINT
++bool Direct::CheckpointSave(ckpt::Writer* w) const {
++  uint64_t r64 = static_cast<uint64_t>(rows_);
++  return w->WritePod(r64) &&
++         w->WriteRaw(predictions_, static_cast<size_t>(rows_) * 256 * sizeof(float)) &&
++         w->WriteRaw(counts_, static_cast<size_t>(rows_) * 256) &&
++         w->WriteRaw(ready_, static_cast<size_t>(rows_));
++}
++bool Direct::CheckpointLoad(ckpt::Reader* r) {
++  uint64_t r64 = 0;
++  if (!r->ReadPod(&r64) || r64 != rows_) return false;
++  return r->ReadRaw(predictions_, static_cast<size_t>(rows_) * 256 * sizeof(float)) &&
++         r->ReadRaw(counts_, static_cast<size_t>(rows_) * 256) &&
++         r->ReadRaw(ready_, static_cast<size_t>(rows_));
++}
++#endif
+diff --git a/src/models/direct.h b/src/models/direct.h
+index 31c26fc..4326be5 100644
+--- a/src/models/direct.h
++++ b/src/models/direct.h
+@@ -2,6 +2,9 @@
+ #define DIRECT_H
+ 
+ #include "model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include <vector>
+ #include <array>
+@@ -24,6 +27,10 @@ class Direct : public Model {
+   Direct& operator=(const Direct&) = delete;
+   Direct(Direct&& o) noexcept;
+   ~Direct();
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   void Ready(unsigned long long r) const {
+     if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
+diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
+index d9a92d0..e446c7b 100644
+--- a/src/models/fxcmv1.cpp
++++ b/src/models/fxcmv1.cpp
+@@ -176,10 +176,20 @@ bool s45_first = true;
+ 
+ #define VERSION 26
+ 
++#if CMX_CHECKPOINT
++struct CkptAllocEntry { void* ptr; size_t bytes; };
++static std::vector<CkptAllocEntry> g_ckpt_allocs;
++static inline void CkptRegAlloc(void* p, size_t bytes) {
++  if (p && bytes > 0) g_ckpt_allocs.push_back({p, bytes});
++}
++#endif
+ __attribute__((noinline)) static void* alloc_kern(size_t n, size_t sz) {
+   void* p = calloc(n, sz);
+   if (!p) exit(1);
+   PAGE_REGISTRY_ADD(p, n * sz);
++#if CMX_CHECKPOINT
++  CkptRegAlloc(p, n * sz);
++#endif
+   return p;
+ }
+ 
+@@ -193,6 +203,12 @@ template <class T> inline void alloc1(T*&data, int c,T*&ptr,const int align=16)
+   const size_t extra=(align+sizeof(T)-1)/sizeof(T);
+   ptr=(T*)alloc_kern((size_t)c+extra, sizeof(T));
+   data=(T*)(((uintptr_t)ptr+(align-1)) & ~(uintptr_t)(align-1));
++#if CMX_CHECKPOINT
++  if (!g_ckpt_allocs.empty() && g_ckpt_allocs.back().ptr == ptr) {
++    g_ckpt_allocs.back().ptr = data;
++    g_ckpt_allocs.back().bytes = static_cast<size_t>(c) * sizeof(T);
++  }
++#endif
+ }
+ 
+ // Squash returns p = 1/(1 + exp(-d)), d scaled by 8 bits, p scaled by 12 bits
+@@ -790,6 +806,12 @@ for (int i=0; i<n; ++i) {
+         alloc1(wx,(N*M)+32,ptr,32);
+         tx=mn;
+         rdy=(unsigned char*)calloc((size_t)M, 1);
++#if CMX_CHECKPOINT
++        if (rdy) g_ckpt_allocs.push_back({rdy, static_cast<size_t>(M)});
++#endif
++#if CMX_CHECKPOINT
++        CkptRegAlloc(rdy, (size_t)M);
++#endif
+         if (!rdy) exit(1);
+     }
+     void reset() {
+@@ -1808,6 +1830,12 @@ struct StationaryMap {
+         alloc(Data,N);
+         ival=(0x7FF<<20)|min(1023,Rate);
+         rdy=(unsigned char*)calloc((size_t)Mask+1, 1);
++#if CMX_CHECKPOINT
++        if (rdy) g_ckpt_allocs.push_back({rdy, static_cast<size_t>(Mask + 1)});
++#endif
++#if CMX_CHECKPOINT
++        CkptRegAlloc(rdy, (size_t)Mask+1);
++#endif
+         if (!rdy) exit(1);
+         rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
+         cp=&Data[0];
+@@ -6236,3 +6264,382 @@ void FXCM::PredictHalf() {
+     if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
+     predictor_->predict_half();   // includes ResetPredictions()
+ }
++
++#if CMX_CHECKPOINT
++namespace fxcmv1 {
++namespace {
++
++template <typename T>
++bool SaveArrPtrOff(ckpt::Writer* w, const void* base, const T* ptr) {
++  int64_t off = ptr ? (reinterpret_cast<const uint8_t*>(ptr) - reinterpret_cast<const uint8_t*>(base)) : -1;
++  return w->WritePod(off);
++}
++template <typename T>
++bool LoadArrPtrOff(ckpt::Reader* r, const void* base, T** ptr) {
++  int64_t off = -1;
++  if (!r->ReadPod(&off)) return false;
++  *ptr = (off < 0) ? nullptr : reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(const_cast<void*>(base)) + off);
++  return true;
++}
++
++bool SaveMix(ckpt::Writer* w, const Mix& m) {
++  return w->WritePod(m.x1) && w->WritePod(m.x2) && w->WritePod(m.cxt) && w->WritePod(m.pr);
++}
++bool LoadMix(ckpt::Reader* r, Mix* m) {
++  return r->ReadPod(&m->x1) && r->ReadPod(&m->x2) && r->ReadPod(&m->cxt) && r->ReadPod(&m->pr);
++}
++
++bool SaveMixer1(ckpt::Writer* w, const Mixer1& m) {
++  return w->WritePod(m.cxt) && w->WritePod(m.pr) && w->WritePod(m.shift1) &&
++         w->WritePod(m.elim) && w->WritePod(m.uperr) && w->WritePod(m.err);
++}
++bool LoadMixer1(ckpt::Reader* r, Mixer1* m) {
++  return r->ReadPod(&m->cxt) && r->ReadPod(&m->pr) && r->ReadPod(&m->shift1) &&
++         r->ReadPod(&m->elim) && r->ReadPod(&m->uperr) && r->ReadPod(&m->err);
++}
++
++bool SaveStateMap1(ckpt::Writer* w, const StateMap1& s) {
++  return w->WritePod(s.cxt) && w->WritePod(s.pr);
++}
++bool LoadStateMap1(ckpt::Reader* r, StateMap1* s) {
++  return r->ReadPod(&s->cxt) && r->ReadPod(&s->pr);
++}
++
++bool SaveRcm(ckpt::Writer* w, const RunContextMap& m) {
++  return SaveArrPtrOff(w, m.t, m.cp) && w->WritePod(m.tmp);
++}
++bool LoadRcm(ckpt::Reader* r, RunContextMap* m) {
++  return LoadArrPtrOff(r, m->t, &m->cp) && r->ReadPod(&m->tmp);
++}
++
++bool SaveScm(ckpt::Writer* w, const SmallStationaryContextMap& m) {
++  return w->WritePod(m.Context) && w->WritePod(m.bCount) && w->WritePod(m.B) &&
++         SaveArrPtrOff(w, m.Data, m.cp);
++}
++bool LoadScm(ckpt::Reader* r, SmallStationaryContextMap* m) {
++  return r->ReadPod(&m->Context) && r->ReadPod(&m->bCount) && r->ReadPod(&m->B) &&
++         LoadArrPtrOff(r, m->Data, &m->cp);
++}
++
++bool SaveStm(ckpt::Writer* w, const StationaryMap& m) {
++  return w->WritePod(m.Context) && w->WritePod(m.bCount) && w->WritePod(m.B) &&
++         SaveArrPtrOff(w, m.Data, m.cp);
++}
++bool LoadStm(ckpt::Reader* r, StationaryMap* m) {
++  return r->ReadPod(&m->Context) && r->ReadPod(&m->bCount) && r->ReadPod(&m->B) &&
++         LoadArrPtrOff(r, m->Data, &m->cp);
++}
++
++bool SaveDsm(ckpt::Writer* w, const DirectStateMap& m) {
++  return w->WritePod(m.index) && w->WritePod(m.pu);
++}
++bool LoadDsm(ckpt::Reader* r, DirectStateMap* m) {
++  return r->ReadPod(&m->index) && r->ReadPod(&m->pu);
++}
++
++template <typename CM>
++bool SaveCM3(ckpt::Writer* w, const CM& m) {
++  if (!w->WritePod(m.cxt) || !w->WritePod(m.cn) || !w->WritePod(m.result) ||
++      !w->WritePod(m.cxtMask) || !w->WritePod(m.cxtn) ||
++      !w->WritePod(m.sti) || !w->WritePod(m.stimask)) return false;
++  for (int i = 0; i < MAXCXT; ++i) {
++    if (!SaveArrPtrOff(w, m.t, m.cp[i]) ||
++        !SaveArrPtrOff(w, m.t, m.cp0[i]) ||
++        !SaveArrPtrOff(w, m.t, m.runp[i])) return false;
++  }
++  return true;
++}
++template <typename CM>
++bool LoadCM3(ckpt::Reader* r, CM* m) {
++  if (!r->ReadPod(&m->cxt) || !r->ReadPod(&m->cn) || !r->ReadPod(&m->result) ||
++      !r->ReadPod(&m->cxtMask) || !r->ReadPod(&m->cxtn) ||
++      !r->ReadPod(&m->sti) || !r->ReadPod(&m->stimask)) return false;
++  for (int i = 0; i < MAXCXT; ++i) {
++    if (!LoadArrPtrOff(r, m->t, &m->cp[i]) ||
++        !LoadArrPtrOff(r, m->t, &m->cp0[i]) ||
++        !LoadArrPtrOff(r, m->t, &m->runp[i])) return false;
++  }
++  return true;
++}
++
++template <typename CM>
++bool SaveCM4(ckpt::Writer* w, const CM& m) {
++  if (!w->WritePod(m.cxt) || !w->WritePod(m.cn) || !w->WritePod(m.result) ||
++      !w->WritePod(m.cxtMask)) return false;
++  for (int i = 0; i < MAXCXT; ++i) {
++    if (!SaveArrPtrOff(w, m.t, m.cp[i]) ||
++        !SaveArrPtrOff(w, m.t, m.cp0[i]) ||
++        !SaveArrPtrOff(w, m.t, m.runp[i])) return false;
++  }
++  return true;
++}
++template <typename CM>
++bool LoadCM4(ckpt::Reader* r, CM* m) {
++  if (!r->ReadPod(&m->cxt) || !r->ReadPod(&m->cn) || !r->ReadPod(&m->result) ||
++      !r->ReadPod(&m->cxtMask)) return false;
++  for (int i = 0; i < MAXCXT; ++i) {
++    if (!LoadArrPtrOff(r, m->t, &m->cp[i]) ||
++        !LoadArrPtrOff(r, m->t, &m->cp0[i]) ||
++        !LoadArrPtrOff(r, m->t, &m->runp[i])) return false;
++  }
++  return true;
++}
++
++template <typename APMT>
++bool SaveAPM(ckpt::Writer* w, const APMT& a) {
++  return w->WritePod(a.index) && w->WritePod(a.t);
++}
++template <typename APMT>
++bool LoadAPM(ckpt::Reader* r, APMT* a) {
++  return r->ReadPod(&a->index) && r->ReadPod(&a->t);
++}
++
++template <typename T>
++bool SaveWordPtr(ckpt::Writer* w, const T* p) {
++  const void* bases[7] = {&worcxt0, &worcxt1, &worcxt2, &worcxt3, &worcxt, &sencxt, &StemWords[0]};
++  const size_t sizes[7] = {sizeof(WordsContext), sizeof(WordsContext), sizeof(WordsContext),
++                           sizeof(WordsContext), sizeof(WordsContext), sizeof(sencxt), sizeof(StemWords)};
++  int8_t which = -1;
++  uint64_t off = 0;
++  if (p) {
++    const uint8_t* cp = reinterpret_cast<const uint8_t*>(p);
++    for (int8_t i = 0; i < 7; ++i) {
++      const uint8_t* bp = reinterpret_cast<const uint8_t*>(bases[i]);
++      if (cp >= bp && cp < bp + sizes[i]) {
++        which = i;
++        off = static_cast<uint64_t>(cp - bp);
++        break;
++      }
++    }
++  }
++  return w->WritePod(which) && w->WritePod(off);
++}
++template <typename T>
++bool LoadWordPtr(ckpt::Reader* r, T** p) {
++  void* bases[7] = {&worcxt0, &worcxt1, &worcxt2, &worcxt3, &worcxt, &sencxt, &StemWords[0]};
++  const size_t sizes[7] = {sizeof(WordsContext), sizeof(WordsContext), sizeof(WordsContext),
++                           sizeof(WordsContext), sizeof(WordsContext), sizeof(sencxt), sizeof(StemWords)};
++  int8_t which = -1;
++  uint64_t off = 0;
++  if (!r->ReadPod(&which) || !r->ReadPod(&off)) return false;
++  if (which >= 0 && which < 7 && off < sizes[which]) {
++    *p = reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(bases[which]) + off);
++  } else {
++    *p = nullptr;
++  }
++  return true;
++}
++
++}  // namespace
++
++bool CkptSaveAll(ckpt::Writer* w) {
++  if (!w->WriteTag(ckpt::TAG_FXCM)) return false;
++  uint64_t na = static_cast<uint64_t>(g_ckpt_allocs.size());
++  if (!w->WritePod(na)) return false;
++  for (const auto& e : g_ckpt_allocs) {
++    uint64_t b = static_cast<uint64_t>(e.bytes);
++    if (!w->WritePod(b) || !w->WriteZeroInitRaw(e.ptr, e.bytes)) return false;
++  }
++  for (int i = 0; i < 3; ++i) if (!SaveStateMap1(w, smA[i])) return false;
++  if (!SaveStateMap1(w, smNumB) || !SaveStateMap1(w, smNumC)) return false;
++  for (int i = 0; i < 17; ++i) if (!SaveMixer1(w, mxA[i])) return false;
++  for (int i = 0; i < 6; ++i) if (!SaveMixer1(w, mxA1[i])) return false;
++  for (int i = 0; i < 4; ++i) if (!SaveMixer1(w, mxA2[i])) return false;
++  for (int i = 0; i < 4; ++i) if (!SaveMix(w, mmmO[i])) return false;
++  for (int i = 0; i < 6; ++i) if (!SaveCM3(w, cmC[i])) return false;
++  for (int i = 0; i < 9; ++i) if (!SaveCM3(w, cmcr[i])) return false;
++  for (int i = 0; i < 4; ++i) if (!SaveCM3(w, cmcr2[i])) return false;
++  for (int i = 0; i < 21; ++i) if (!SaveCM3(w, cmC2[i])) return false;
++  for (int i = 0; i < 9; ++i) if (!SaveCM4(w, cmC4[i])) return false;
++  for (int i = 0; i < 9; ++i) if (!SaveCM4(w, cmCR[i])) return false;
++  if (!SaveCM3(w, cmNum) || !SaveCM3(w, cmLink) || !SaveCM3(w, cmNumDate)) return false;
++  if (!SaveAPM(w, apmA0) || !SaveAPM(w, apmA1) || !SaveAPM(w, apmA2) ||
++      !SaveAPM(w, apmA3) || !SaveAPM(w, apmA4) || !SaveAPM(w, apmA5)) return false;
++  for (auto& m : rcmA) if (!SaveRcm(w, m)) return false;
++  for (auto& m : scmA) if (!SaveScm(w, m)) return false;
++  if (!SaveDsm(w, dcsm) || !SaveDsm(w, dcsm0) || !SaveDsm(w, dcsm1) ||
++      !SaveDsm(w, dcsm2) || !SaveDsm(w, dcsmN)) return false;
++  if (!SaveStm(w, maps1) || !SaveStm(w, maps2)) return false;
++  if (!SaveWordPtr(w, cWord) || !SaveWordPtr(w, pWord) || !SaveWordPtr(w, simiwor)) return false;
++  if (!SaveArrPtrOff(w, mhashtable, mhptr)) return false;
++  return w->WritePod(wrtcxt) && w->WritePod(x) && w->WritePod(prediction_index) &&
++         w->WritePod(active_prediction_count) && w->WritePod(model_prediction_present) &&
++         w->WritePod(s45_have_pred) && w->WritePod(s45_first) &&
++         w->WritePod(sharedstate::g_st1) && w->WritePod(sharedstate::g_st9) && w->WritePod(sharedstate::g_st32) &&
++         w->WritePod(pos) && w->WritePod(c1) && w->WritePod(c2) && w->WritePod(c3) &&
++         w->WritePod(fc) && w->WritePod(nl) && w->WritePod(nl1) && w->WritePod(col) &&
++         w->WritePod(pr) && w->WritePod(fails) && w->WritePod(failcount) && w->WritePod(failz) &&
++         w->WritePod(h) && w->WritePod(t) && w->WritePod(t1) && w->WritePod(t2) &&
++         w->WritePod(wp) && w->WritePod(np) && w->WritePod(ind3) && w->WritePod(buffer) &&
++         w->WritePod(x4) && w->WritePod(x5) && w->WritePod(AH1) && w->WritePod(AH2) &&
++         w->WritePod(ctx) && w->WritePod(dcw) && w->WritePod(dcwl) && w->WritePod(inBR) &&
++         w->WritePod(mp0) && w->WritePod(mp1) && w->WritePod(mp2) && w->WritePod(mp3) &&
++         w->WritePod(ordW) && w->WritePod(ordX) && w->WritePod(rate) && w->WritePod(wt3b) &&
++         w->WritePod(FcIdx) && w->WritePod(BrFcIdx) && w->WritePod(above) && w->WritePod(above1) &&
++         w->WritePod(cwSTR) && w->WritePod(cwbuf) && w->WritePod(cwpos) && w->WritePod(cwCOLON) &&
++         w->WritePod(lastCW) && w->WritePod(lastWT) && w->WritePod(mstate) && w->WritePod(oldwt1) &&
++         w->WritePod(isCategory) && w->WritePod(isParagraph) && w->WritePod(isPageStarted) &&
++         w->WritePod(isPre) && w->WritePod(isMath) && w->WritePod(isText) && w->WritePod(isHTTAG) &&
++         w->WritePod(isMatch) && w->WritePod(isNowiki) && w->WritePod(isLongTOP) &&
++         w->WritePod(skipSeeExternal) && w->WritePod(skipM1) && w->WritePod(words) &&
++         w->WritePod(spaces) && w->WritePod(numbers) && w->WritePod(wasTag) && w->WritePod(wasNoun) &&
++         w->WritePod(wasVerb) && w->WritePod(wasNounH) && w->WritePod(wasVerbH) &&
++         w->WritePod(lastArt) && w->WritePod(lastPTOP) && w->WritePod(nestList) &&
++         w->WritePod(word0) && w->WritePod(word00) && w->WritePod(wshift) && w->WritePod(xword1) &&
++         w->WritePod(firstWord) && w->WritePod(linkword) && w->WritePod(senword) &&
++         w->WritePod(link_start_pos) && w->WritePod(link_pipe_pos) && w->WritePod(PState) &&
++         w->WritePod(PStateH) && w->WritePod(mybenum) && w->WritePod(deccode) && w->WritePod(sVerb) &&
++         w->WritePod(u8w) && w->WritePod(utf8left) && w->WritePod(sscmrate) && w->WritePod(pageSent) &&
++         w->WritePod(pageParag) && w->WritePod(doCMprint) &&
++         w->WritePod(indirectByte) && w->WritePod(indirectWord) && w->WritePod(indirectBrByte) &&
++         w->WritePod(indirectWord0Pos) && w->WritePod(indirectNumberd0Pos) &&
++         w->WritePod(indirect2) && w->WritePod(indirect3) &&
++         w->WritePod(stream2bMask) && w->WritePod(stream3bMask) && w->WritePod(stream3bMask1) &&
++         w->WritePod(stream3bRMask1) && w->WritePod(stream3bRMask2) &&
++         w->WritePod(stream2b) && w->WritePod(stream2bR) && w->WritePod(o2bState) && w->WritePod(n2bState) &&
++         w->WritePod(stream3b) && w->WritePod(stream3bR) && w->WritePod(o3bState) && w->WritePod(n3bState) &&
++         w->WritePod(stream4b) && w->WritePod(stream4bR) && w->WritePod(o4bState) && w->WritePod(n4bState) &&
++         w->WritePod(stream5b) && w->WritePod(stream6b) && w->WritePod(s5bByte) && w->WritePod(s2Word0) &&
++         w->WritePod(context1_ind3) && w->WritePod(cxtind3) &&
++         w->WritePod(wt3cxt) && w->WritePod(wt3cxtW) && w->WritePod(wt3cxtW1) &&
++         w->WritePod(wt4cxtW) && w->WritePod(wt4cxtW1) &&
++         w->WritePod(numberOfActiveCandidates) && w->WritePod(matchCandidates) &&
++         w->WritePod(brcxt) && w->WritePod(colcxt) && w->WritePod(fccxt) && w->WritePod(htcxt) &&
++         w->WritePod(qocxt) && w->WritePod(sencxt) && w->WritePod(sencxtL) && w->WritePod(sencxtT) &&
++         w->WritePod(sencxtCL) && w->WritePod(worcxt) && w->WritePod(worcxt0) && w->WritePod(worcxt1) &&
++         w->WritePod(worcxt2) && w->WritePod(worcxt3) &&
++         w->WritePod(StemIndex) && w->WritePod(StemWords) && w->WritePod(StemmerEN) &&
++         w->WritePod(num_prevdp) && w->WritePod(num_recent) && w->WritePod(num_rungap) &&
++         w->WritePod(num_runlab) && w->WritePod(num_lastdig) && w->WritePod(num_linenum) &&
++         w->WritePod(num_prevval) && w->WritePod(num_dp) && w->WritePod(num_tg) &&
++         w->WritePod(num_exp) && w->WritePod(num_expc) && w->WritePod(num_expk) &&
++         w->WritePod(num_gap) && w->WritePod(num_lab) && w->WritePod(num_pre) &&
++         w->WritePod(num_val) && w->WritePod(num_rank) && w->WritePod(num_recN) &&
++         w->WritePod(num_tens) && w->WritePod(num_year) && w->WritePod(num_delta) &&
++         w->WritePod(num_isbnD) && w->WritePod(num_isbnN) && w->WritePod(num_month) &&
++         w->WritePod(number0) && w->WritePod(number1) && w->WritePod(numberA) &&
++         w->WritePod(numlen0) && w->WritePod(numlen1);
++}
++
++bool CkptLoadAll(ckpt::Reader* r) {
++  if (!r->ExpectTag(ckpt::TAG_FXCM)) return false;
++  DirectStateMap* dsms[5] = {&dcsm, &dcsm0, &dcsm1, &dcsm2, &dcsmN};
++  struct DsmPtrs {
++    std::vector<U32*> sm_t;
++    std::vector<const U8*> sm_nn;
++    std::vector<int*> mmm_wt;
++  } saved_dsm[5];
++  for (int d = 0; d < 5; ++d) {
++    if (dsms[d]->sm && dsms[d]->mmm) {
++      int cnt = dsms[d]->count;
++      saved_dsm[d].sm_t.resize(cnt);
++      saved_dsm[d].sm_nn.resize(cnt);
++      saved_dsm[d].mmm_wt.resize(cnt);
++      for (int j = 0; j < cnt; ++j) {
++        saved_dsm[d].sm_t[j] = dsms[d]->sm[j].t;
++        saved_dsm[d].sm_nn[j] = dsms[d]->sm[j].nn;
++        saved_dsm[d].mmm_wt[j] = dsms[d]->mmm[j].wt;
++      }
++    }
++  }
++  uint64_t na = 0;
++  if (!r->ReadPod(&na) || na != g_ckpt_allocs.size()) return false;
++  for (size_t i = 0; i < g_ckpt_allocs.size(); ++i) {
++    uint64_t b = 0;
++    if (!r->ReadPod(&b) || b != g_ckpt_allocs[i].bytes) return false;
++    if (!r->ReadZeroInitRaw(g_ckpt_allocs[i].ptr, g_ckpt_allocs[i].bytes)) return false;
++  }
++  for (int d = 0; d < 5; ++d) {
++    if (dsms[d]->sm && dsms[d]->mmm) {
++      for (size_t j = 0; j < saved_dsm[d].sm_t.size(); ++j) {
++        dsms[d]->sm[j].t = saved_dsm[d].sm_t[j];
++        dsms[d]->sm[j].nn = saved_dsm[d].sm_nn[j];
++        dsms[d]->mmm[j].wt = saved_dsm[d].mmm_wt[j];
++      }
++    }
++  }
++  for (int i = 0; i < 3; ++i) if (!LoadStateMap1(r, &smA[i])) return false;
++  if (!LoadStateMap1(r, &smNumB) || !LoadStateMap1(r, &smNumC)) return false;
++  for (int i = 0; i < 17; ++i) if (!LoadMixer1(r, &mxA[i])) return false;
++  for (int i = 0; i < 6; ++i) if (!LoadMixer1(r, &mxA1[i])) return false;
++  for (int i = 0; i < 4; ++i) if (!LoadMixer1(r, &mxA2[i])) return false;
++  for (int i = 0; i < 4; ++i) if (!LoadMix(r, &mmmO[i])) return false;
++  for (int i = 0; i < 6; ++i) if (!LoadCM3(r, &cmC[i])) return false;
++  for (int i = 0; i < 9; ++i) if (!LoadCM3(r, &cmcr[i])) return false;
++  for (int i = 0; i < 4; ++i) if (!LoadCM3(r, &cmcr2[i])) return false;
++  for (int i = 0; i < 21; ++i) if (!LoadCM3(r, &cmC2[i])) return false;
++  for (int i = 0; i < 9; ++i) if (!LoadCM4(r, &cmC4[i])) return false;
++  for (int i = 0; i < 9; ++i) if (!LoadCM4(r, &cmCR[i])) return false;
++  if (!LoadCM3(r, &cmNum) || !LoadCM3(r, &cmLink) || !LoadCM3(r, &cmNumDate)) return false;
++  if (!LoadAPM(r, &apmA0) || !LoadAPM(r, &apmA1) || !LoadAPM(r, &apmA2) ||
++      !LoadAPM(r, &apmA3) || !LoadAPM(r, &apmA4) || !LoadAPM(r, &apmA5)) return false;
++  for (auto& m : rcmA) if (!LoadRcm(r, &m)) return false;
++  for (auto& m : scmA) if (!LoadScm(r, &m)) return false;
++  if (!LoadDsm(r, &dcsm) || !LoadDsm(r, &dcsm0) || !LoadDsm(r, &dcsm1) ||
++      !LoadDsm(r, &dcsm2) || !LoadDsm(r, &dcsmN)) return false;
++  if (!LoadStm(r, &maps1) || !LoadStm(r, &maps2)) return false;
++  if (!LoadWordPtr(r, &cWord) || !LoadWordPtr(r, &pWord) || !LoadWordPtr(r, &simiwor)) return false;
++  if (!LoadArrPtrOff(r, mhashtable, &mhptr)) return false;
++  return r->ReadPod(&wrtcxt) && r->ReadPod(&x) && r->ReadPod(&prediction_index) &&
++         r->ReadPod(&active_prediction_count) && r->ReadPod(&model_prediction_present) &&
++         r->ReadPod(&s45_have_pred) && r->ReadPod(&s45_first) &&
++         r->ReadPod(&sharedstate::g_st1) && r->ReadPod(&sharedstate::g_st9) && r->ReadPod(&sharedstate::g_st32) &&
++         r->ReadPod(&pos) && r->ReadPod(&c1) && r->ReadPod(&c2) && r->ReadPod(&c3) &&
++         r->ReadPod(&fc) && r->ReadPod(&nl) && r->ReadPod(&nl1) && r->ReadPod(&col) &&
++         r->ReadPod(&pr) && r->ReadPod(&fails) && r->ReadPod(&failcount) && r->ReadPod(&failz) &&
++         r->ReadPod(&h) && r->ReadPod(&t) && r->ReadPod(&t1) && r->ReadPod(&t2) &&
++         r->ReadPod(&wp) && r->ReadPod(&np) && r->ReadPod(&ind3) && r->ReadPod(&buffer) &&
++         r->ReadPod(&x4) && r->ReadPod(&x5) && r->ReadPod(&AH1) && r->ReadPod(&AH2) &&
++         r->ReadPod(&ctx) && r->ReadPod(&dcw) && r->ReadPod(&dcwl) && r->ReadPod(&inBR) &&
++         r->ReadPod(&mp0) && r->ReadPod(&mp1) && r->ReadPod(&mp2) && r->ReadPod(&mp3) &&
++         r->ReadPod(&ordW) && r->ReadPod(&ordX) && r->ReadPod(&rate) && r->ReadPod(&wt3b) &&
++         r->ReadPod(&FcIdx) && r->ReadPod(&BrFcIdx) && r->ReadPod(&above) && r->ReadPod(&above1) &&
++         r->ReadPod(&cwSTR) && r->ReadPod(&cwbuf) && r->ReadPod(&cwpos) && r->ReadPod(&cwCOLON) &&
++         r->ReadPod(&lastCW) && r->ReadPod(&lastWT) && r->ReadPod(&mstate) && r->ReadPod(&oldwt1) &&
++         r->ReadPod(&isCategory) && r->ReadPod(&isParagraph) && r->ReadPod(&isPageStarted) &&
++         r->ReadPod(&isPre) && r->ReadPod(&isMath) && r->ReadPod(&isText) && r->ReadPod(&isHTTAG) &&
++         r->ReadPod(&isMatch) && r->ReadPod(&isNowiki) && r->ReadPod(&isLongTOP) &&
++         r->ReadPod(&skipSeeExternal) && r->ReadPod(&skipM1) && r->ReadPod(&words) &&
++         r->ReadPod(&spaces) && r->ReadPod(&numbers) && r->ReadPod(&wasTag) && r->ReadPod(&wasNoun) &&
++         r->ReadPod(&wasVerb) && r->ReadPod(&wasNounH) && r->ReadPod(&wasVerbH) &&
++         r->ReadPod(&lastArt) && r->ReadPod(&lastPTOP) && r->ReadPod(&nestList) &&
++         r->ReadPod(&word0) && r->ReadPod(&word00) && r->ReadPod(&wshift) && r->ReadPod(&xword1) &&
++         r->ReadPod(&firstWord) && r->ReadPod(&linkword) && r->ReadPod(&senword) &&
++         r->ReadPod(&link_start_pos) && r->ReadPod(&link_pipe_pos) && r->ReadPod(&PState) &&
++         r->ReadPod(&PStateH) && r->ReadPod(&mybenum) && r->ReadPod(&deccode) && r->ReadPod(&sVerb) &&
++         r->ReadPod(&u8w) && r->ReadPod(&utf8left) && r->ReadPod(&sscmrate) && r->ReadPod(&pageSent) &&
++         r->ReadPod(&pageParag) && r->ReadPod(&doCMprint) &&
++         r->ReadPod(&indirectByte) && r->ReadPod(&indirectWord) && r->ReadPod(&indirectBrByte) &&
++         r->ReadPod(&indirectWord0Pos) && r->ReadPod(&indirectNumberd0Pos) &&
++         r->ReadPod(&indirect2) && r->ReadPod(&indirect3) &&
++         r->ReadPod(&stream2bMask) && r->ReadPod(&stream3bMask) && r->ReadPod(&stream3bMask1) &&
++         r->ReadPod(&stream3bRMask1) && r->ReadPod(&stream3bRMask2) &&
++         r->ReadPod(&stream2b) && r->ReadPod(&stream2bR) && r->ReadPod(&o2bState) && r->ReadPod(&n2bState) &&
++         r->ReadPod(&stream3b) && r->ReadPod(&stream3bR) && r->ReadPod(&o3bState) && r->ReadPod(&n3bState) &&
++         r->ReadPod(&stream4b) && r->ReadPod(&stream4bR) && r->ReadPod(&o4bState) && r->ReadPod(&n4bState) &&
++         r->ReadPod(&stream5b) && r->ReadPod(&stream6b) && r->ReadPod(&s5bByte) && r->ReadPod(&s2Word0) &&
++         r->ReadPod(&context1_ind3) && r->ReadPod(&cxtind3) &&
++         r->ReadPod(&wt3cxt) && r->ReadPod(&wt3cxtW) && r->ReadPod(&wt3cxtW1) &&
++         r->ReadPod(&wt4cxtW) && r->ReadPod(&wt4cxtW1) &&
++         r->ReadPod(&numberOfActiveCandidates) && r->ReadPod(&matchCandidates) &&
++         r->ReadPod(&brcxt) && r->ReadPod(&colcxt) && r->ReadPod(&fccxt) && r->ReadPod(&htcxt) &&
++         r->ReadPod(&qocxt) && r->ReadPod(&sencxt) && r->ReadPod(&sencxtL) && r->ReadPod(&sencxtT) &&
++         r->ReadPod(&sencxtCL) && r->ReadPod(&worcxt) && r->ReadPod(&worcxt0) && r->ReadPod(&worcxt1) &&
++         r->ReadPod(&worcxt2) && r->ReadPod(&worcxt3) &&
++         r->ReadPod(&StemIndex) && r->ReadPod(&StemWords) && r->ReadPod(&StemmerEN) &&
++         r->ReadPod(&num_prevdp) && r->ReadPod(&num_recent) && r->ReadPod(&num_rungap) &&
++         r->ReadPod(&num_runlab) && r->ReadPod(&num_lastdig) && r->ReadPod(&num_linenum) &&
++         r->ReadPod(&num_prevval) && r->ReadPod(&num_dp) && r->ReadPod(&num_tg) &&
++         r->ReadPod(&num_exp) && r->ReadPod(&num_expc) && r->ReadPod(&num_expk) &&
++         r->ReadPod(&num_gap) && r->ReadPod(&num_lab) && r->ReadPod(&num_pre) &&
++         r->ReadPod(&num_val) && r->ReadPod(&num_rank) && r->ReadPod(&num_recN) &&
++         r->ReadPod(&num_tens) && r->ReadPod(&num_year) && r->ReadPod(&num_delta) &&
++         r->ReadPod(&num_isbnD) && r->ReadPod(&num_isbnN) && r->ReadPod(&num_month) &&
++         r->ReadPod(&number0) && r->ReadPod(&number1) && r->ReadPod(&numberA) &&
++         r->ReadPod(&numlen0) && r->ReadPod(&numlen1);
++}
++}  // namespace fxcmv1
++
++bool FXCM::CheckpointSave(ckpt::Writer* w) const { return fxcmv1::CkptSaveAll(w); }
++bool FXCM::CheckpointLoad(ckpt::Reader* r) { return fxcmv1::CkptLoadAll(r); }
++#endif
+diff --git a/src/models/fxcmv1.h b/src/models/fxcmv1.h
+index 075531a..132c951 100644
+--- a/src/models/fxcmv1.h
++++ b/src/models/fxcmv1.h
+@@ -2,6 +2,9 @@
+ //#define FXCM_H
+ 
+ #include "model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ #include <vector>
+ #include <memory>
+ 
+@@ -34,6 +37,10 @@ class FXCM : public Model {
+   void FreeMemory();
+   void FreeRest();
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   std::unique_ptr<fxcmv1::Predictor> predictor_;
+ };
+diff --git a/src/models/grammar-match.cpp b/src/models/grammar-match.cpp
+index 9945a9b..3c0c638 100644
+--- a/src/models/grammar-match.cpp
++++ b/src/models/grammar-match.cpp
+@@ -188,3 +188,30 @@ void GrammarMatch::ExportExpectation() {
+ 
+ }
+ 
++
++#if CMX_CHECKPOINT
++bool GrammarMatch::CheckpointSave(ckpt::Writer* w) const {
++  return w->WritePod(expected_byte_) && w->WritePod(bit_pos_) &&
++         w->WritePod(have_expectation_) && w->WritePod(state_) &&
++         w->WritePod(predictions_) && w->WritePod(counts_) &&
++         w->WritePod(recent_) && w->WritePod(in_title_) &&
++         w->WritePod(tbuf_len_) && w->WritePod(title_len_) &&
++         w->WritePod(echo_k_) && w->WritePod(tbuf_) &&
++         w->WritePod(title_) && w->WritePod(fail_) &&
++         w->WritePod(br_state_) && w->WritePod(tgt_len_) &&
++         w->WritePod(label_j_) && w->WritePod(label_pos_) &&
++         w->WritePod(tgt_);
++}
++bool GrammarMatch::CheckpointLoad(ckpt::Reader* r) {
++  return r->ReadPod(&expected_byte_) && r->ReadPod(&bit_pos_) &&
++         r->ReadPod(&have_expectation_) && r->ReadPod(&state_) &&
++         r->ReadPod(&predictions_) && r->ReadPod(&counts_) &&
++         r->ReadPod(&recent_) && r->ReadPod(&in_title_) &&
++         r->ReadPod(&tbuf_len_) && r->ReadPod(&title_len_) &&
++         r->ReadPod(&echo_k_) && r->ReadPod(&tbuf_) &&
++         r->ReadPod(&title_) && r->ReadPod(&fail_) &&
++         r->ReadPod(&br_state_) && r->ReadPod(&tgt_len_) &&
++         r->ReadPod(&label_j_) && r->ReadPod(&label_pos_) &&
++         r->ReadPod(&tgt_);
++}
++#endif
+diff --git a/src/models/grammar-match.h b/src/models/grammar-match.h
+index abd5aeb..6edece5 100644
+--- a/src/models/grammar-match.h
++++ b/src/models/grammar-match.h
+@@ -38,6 +38,9 @@
+ // ---------------------------------------------------------------------------
+ 
+ #include "model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include <array>
+ 
+@@ -68,6 +71,12 @@ class GrammarMatch : public Model {
+     return c <= 0x05 || c == 0x08 || c == '\n' || (c >= 0x0E && c <= 0x10);
+   }
+ 
++#if CMX_CHECKPOINT
++ public:
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++ private:
++#endif
+   static const int kTitleCap = 256;   // raw cap was 200 cps
+   static const int kTargetCap = 512;  // raw caps: 120 cps target
+   static const int kEchoArm = 2;  // k>=ARM before ECHO exports
+diff --git a/src/models/indirect.h b/src/models/indirect.h
+index a5aa58c..f2f1ac8 100644
+--- a/src/models/indirect.h
++++ b/src/models/indirect.h
+@@ -2,6 +2,9 @@
+ #define INDIRECT_H
+ 
+ #include "model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ #include "../states/state.h"
+ #include "../fast_div.h"
+ 
+@@ -19,6 +22,16 @@ class Indirect : public Model {
+   const std::valarray<float>& Predict() const;
+   void Perceive(int bit);
+   void ByteUpdate();
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const {
++    return w->WritePod(map_index_) && w->WritePod(map_offset_) &&
++           w->WritePod(predictions_) && w->WriteVec(map_);
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    return r->ReadPod(&map_index_) && r->ReadPod(&map_offset_) &&
++           r->ReadPod(&predictions_) && r->ReadVec(&map_);
++  }
++#endif
+ 
+  private:
+   const unsigned long long& byte_context_;
+diff --git a/src/models/match.cpp b/src/models/match.cpp
+index 61e3188..96cffcc 100644
+--- a/src/models/match.cpp
++++ b/src/models/match.cpp
+@@ -63,3 +63,18 @@ void Match::ByteUpdate() {
+   *longest_match_ = std::max(*longest_match_, match_context);
+ }
+ 
++
++#if CMX_CHECKPOINT
++bool Match::CheckpointSave(ckpt::Writer* w) const {
++  return w->WritePod(history_pos_) && w->WritePod(cur_match_) &&
++         w->WritePod(cur_byte_) && w->WritePod(bit_pos_) &&
++         w->WritePod(match_length_) && w->WriteVec(map_) &&
++         w->WritePod(predictions_) && w->WritePod(counts_);
++}
++bool Match::CheckpointLoad(ckpt::Reader* r) {
++  return r->ReadPod(&history_pos_) && r->ReadPod(&cur_match_) &&
++         r->ReadPod(&cur_byte_) && r->ReadPod(&bit_pos_) &&
++         r->ReadPod(&match_length_) && r->ReadVec(&map_) &&
++         r->ReadPod(&predictions_) && r->ReadPod(&counts_);
++}
++#endif
+diff --git a/src/models/match.h b/src/models/match.h
+index 5ae0322..c6a5696 100644
+--- a/src/models/match.h
++++ b/src/models/match.h
+@@ -2,6 +2,9 @@
+ #define MATCH_H
+ 
+ #include "model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ #include "../fast_div.h"
+ #include "../transformer.h"
+ 
+@@ -20,6 +23,10 @@ class Match : public Model {
+   unsigned char MatchByte() const { return cur_byte_; }
+   unsigned char MatchLength() const { return match_length_; }
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   const std::vector<unsigned char>& history_;
+   const unsigned long long& byte_context_;
+diff --git a/src/models/ppmd.cpp b/src/models/ppmd.cpp
+index d2789b7..0644c41 100644
+--- a/src/models/ppmd.cpp
++++ b/src/models/ppmd.cpp
+@@ -780,6 +780,7 @@ uint cutOff( CTX_PARAM(q), int Order, int MaxOrder ) {
+   return Ptr2Indx(q);
+ }
+ 
++
+ void StartModelRare( void ) {
+   int i, k, s;
+   byte i2f[25];
+@@ -1627,6 +1628,67 @@ void ppmd_UpdateByte( uint c ) {
+   }
+ }
+ 
++#if CMX_CHECKPOINT
++  bool CkptSave(ckpt::Writer* w) const {
++    auto save_ptr = [&](const void* p) -> bool {
++      uint64_t off = p ? static_cast<uint64_t>(reinterpret_cast<const byte*>(p) - HeapStart) : ~0ULL;
++      return w->WritePod(off);
++    };
++    return w->WriteTag(ckpt::TAG_PPMD) &&
++           w->WritePod(_MaxOrder) && w->WritePod(_CutOff) && w->WritePod(_MMAX) &&
++           w->WritePod(_filesize) && w->WritePod(MetaGetan) && w->WritePod(ZeileGetan) &&
++           w->WritePod(OrderFall) && w->WritePod(EscCount) && w->WritePod(CharMask) &&
++           w->WritePod(BSumm) && w->WritePod(RunLength) && w->WritePod(InitRL) &&
++           w->WritePod(LtC1) && w->WritePod(LtC2) && w->WritePod(LtLim) &&
++           w->WritePod(LtJ) && w->WritePod(LtE) && w->WritePod(LtTextOpen) &&
++           w->WritePod(LtIssued) && w->WritePod(LtMeta) && w->WritePod(NumMasked) &&
++           w->WritePod(GlueCount) && w->WritePod(GlueCount1) && w->WritePod(SubAllocatorSize) &&
++           w->WritePod(BList) && w->WritePod(SEE2Cont) && w->WritePod(DummySEE2Cont) &&
++           w->WritePod(BinSumm) && w->WritePod(PrevSuccess) &&
++           save_ptr((void*)FoundState) && save_ptr((void*)MaxContext) &&
++           save_ptr((void*)pText) && save_ptr((void*)UnitsStart) &&
++           save_ptr((void*)LoUnit) && save_ptr((void*)HiUnit) &&
++           save_ptr((void*)AuxUnit) &&
++           ppmd_page::CheckpointSave(w);
++  }
++  bool CkptLoad(ckpt::Reader* r) {
++    auto load_pbyte = [&](pBYTE& p) -> bool {
++      uint64_t off = ~0ULL;
++      if (!r->ReadPod(&off)) return false;
++      p = (off == ~0ULL) ? pBYTE((byte*)nullptr) : pBYTE(HeapStart + off);
++      return true;
++    };
++    auto load_pstate = [&](pSTATE& p) -> bool {
++      uint64_t off = ~0ULL;
++      if (!r->ReadPod(&off)) return false;
++      p = (off == ~0ULL) ? pSTATE((STATE*)nullptr) : pSTATE((STATE*)(HeapStart + off));
++      return true;
++    };
++    auto load_ppmc = [&](pPPMC& p) -> bool {
++      uint64_t off = ~0ULL;
++      if (!r->ReadPod(&off)) return false;
++      p = (off == ~0ULL) ? pPPMC((PPM_CONTEXT*)nullptr) : pPPMC((PPM_CONTEXT*)(HeapStart + off));
++      return true;
++    };
++    return r->ExpectTag(ckpt::TAG_PPMD) &&
++           r->ReadPod(&_MaxOrder) && r->ReadPod(&_CutOff) && r->ReadPod(&_MMAX) &&
++           r->ReadPod(&_filesize) && r->ReadPod(&MetaGetan) && r->ReadPod(&ZeileGetan) &&
++           r->ReadPod(&OrderFall) && r->ReadPod(&EscCount) && r->ReadPod(&CharMask) &&
++           r->ReadPod(&BSumm) && r->ReadPod(&RunLength) && r->ReadPod(&InitRL) &&
++           r->ReadPod(&LtC1) && r->ReadPod(&LtC2) && r->ReadPod(&LtLim) &&
++           r->ReadPod(&LtJ) && r->ReadPod(&LtE) && r->ReadPod(&LtTextOpen) &&
++           r->ReadPod(&LtIssued) && r->ReadPod(&LtMeta) && r->ReadPod(&NumMasked) &&
++           r->ReadPod(&GlueCount) && r->ReadPod(&GlueCount1) && r->ReadPod(&SubAllocatorSize) &&
++           r->ReadPod(&BList) && r->ReadPod(&SEE2Cont) && r->ReadPod(&DummySEE2Cont) &&
++           r->ReadPod(&BinSumm) && r->ReadPod(&PrevSuccess) &&
++           load_pstate(FoundState) && load_ppmc(MaxContext) &&
++           load_pbyte(pText) && load_pbyte(UnitsStart) &&
++           load_pbyte(LoUnit) && load_pbyte(HiUnit) &&
++           load_pbyte(AuxUnit) &&
++           ppmd_page::CheckpointLoad(r);
++  }
++#endif
++
+ };
+ 
+ #pragma pack()
+@@ -1708,3 +1770,18 @@ void PPMD::ByteUpdate() {
+ }
+ 
+ } // namespace PPMD
++
++#if CMX_CHECKPOINT
++namespace PPMD {
++bool PPMD::CheckpointSave(ckpt::Writer* w) const {
++  return ByteModel::CheckpointSave(w) && w->WritePod(tree_zero_) && w->WritePod(tree_total_) &&
++         w->WritePod(tree_context_) && w->WritePod(vocab_full_) &&
++         ppmd_model_->CkptSave(w);
++}
++bool PPMD::CheckpointLoad(ckpt::Reader* r) {
++  return ByteModel::CheckpointLoad(r) && r->ReadPod(&tree_zero_) && r->ReadPod(&tree_total_) &&
++         r->ReadPod(&tree_context_) && r->ReadPod(&vocab_full_) &&
++         ppmd_model_->CkptLoad(r);
++}
++}  // namespace PPMD
++#endif
+diff --git a/src/models/ppmd.h b/src/models/ppmd.h
+index 80329b6..a6c8ca6 100644
+--- a/src/models/ppmd.h
++++ b/src/models/ppmd.h
+@@ -2,6 +2,9 @@
+ #define PPMD_H
+ 
+ #include "byte-model.h"
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include <array>
+ #include <memory>
+@@ -20,6 +23,10 @@ class PPMD : public ByteModel {
+   void Perceive(int bit);
+   void ByteUpdate();
+   void Waermen();
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   const unsigned int& byte_;
+   std::unique_ptr<ppmd_Model> ppmd_model_;
+diff --git a/src/models/ppmd_page.cpp b/src/models/ppmd_page.cpp
+index f871007..9f9debb 100644
+--- a/src/models/ppmd_page.cpp
++++ b/src/models/ppmd_page.cpp
+@@ -638,6 +638,84 @@ void schluss(void) {
+   memset(&V, 0, sizeof(V)); V.fd = -1;
+ }
+ 
++#if CMX_CHECKPOINT
++bool CheckpointSave(ckpt::Writer* w) {
++  // Flush all dirty frames from V.puffer back to V.fd (ppm.page) so V.fd is authoritative.
++  for (unsigned long long slot = 0; slot < V.rahmen; ++slot) {
++    if (V.schmutz[slot] && V.marke[slot] != LEER) {
++      unsigned long long pg = V.marke[slot];
++      unsigned char* frame = V.puffer + slot * SEITE;
++      ssize_t pw = pwrite(V.fd, frame, SEITE, static_cast<off_t>(pg * SEITE));
++      if (pw != SEITE) return false;
++      dat_setze(pg);
++      V.schmutz[slot] = 0;
++    }
++  }
++  if (!w->WritePod(V.rahmen) || !w->WritePod(V.z_text) || !w->WritePod(V.z_tgroesse) ||
++      !w->WritePod(V.t_rez) || !w->WritePod(V.t_schieb) || !w->WritePod(V.z_basis) ||
++      !w->WritePod(V.z_ring) || !w->WritePod(V.z_grenze) || !w->WritePod(V.z_versatz) ||
++      !w->WritePod(V.z_ursprung) || !w->WritePod(V.z_aus) ||
++      !w->WritePod(V.dyn_aus) || !w->WritePod(V.dyn_rest) || !w->WritePod(V.dyn_wechsel) ||
++      !w->WritePod(V.dyn_uhr) || !w->WritePod(V.dyn_wachs) || !w->WritePod(V.dyn_schrumpf) ||
++      !w->WritePod(V.dyn_pendel) || !w->WritePod(V.dyn_letzt_r) || !w->WritePod(V.dyn_letzt_t) ||
++      !w->WritePod(V.fehlgriff) || !w->WritePod(V.rueckschreibung) ||
++      !w->WritePod(V.uebersetzung) || !w->WritePod(V.schnell) ||
++      !w->WritePod(V.verdraengt) || !w->WritePod(V.gespart)) return false;
++  unsigned long long db = dat_bytes();
++  if (!w->WritePod(db) || !w->WriteRaw(V.dat, static_cast<size_t>(db))) return false;
++  unsigned long long npages = V.heapgr >> 12;
++  unsigned long long non_hole = 0;
++  for (unsigned long long pg = 0; pg < npages; ++pg) {
++    if (V.dat[pg >> 3] & (1u << (pg & 7))) ++non_hole;
++  }
++  if (!w->WritePod(non_hole)) return false;
++  unsigned char buf[SEITE];
++  for (unsigned long long pg = 0; pg < npages; ++pg) {
++    if (V.dat[pg >> 3] & (1u << (pg & 7))) {
++      ssize_t pr = pread(V.fd, buf, SEITE, static_cast<off_t>(pg * SEITE));
++      if (pr < 0) return false;
++      if (pr < SEITE) memset(buf + pr, 0, SEITE - static_cast<size_t>(pr));
++      if (!w->WritePod(pg) || !w->WriteRaw(buf, SEITE)) return false;
++    }
++  }
++  return true;
++}
++bool CheckpointLoad(ckpt::Reader* r) {
++  unsigned long long saved_rahmen = 0;
++  if (!r->ReadPod(&saved_rahmen)) return false;
++  (void)saved_rahmen;
++  if (!r->ReadPod(&V.z_text) || !r->ReadPod(&V.z_tgroesse) ||
++      !r->ReadPod(&V.t_rez) || !r->ReadPod(&V.t_schieb) || !r->ReadPod(&V.z_basis) ||
++      !r->ReadPod(&V.z_ring) || !r->ReadPod(&V.z_grenze) || !r->ReadPod(&V.z_versatz) ||
++      !r->ReadPod(&V.z_ursprung) || !r->ReadPod(&V.z_aus) ||
++      !r->ReadPod(&V.dyn_aus) || !r->ReadPod(&V.dyn_rest) || !r->ReadPod(&V.dyn_wechsel) ||
++      !r->ReadPod(&V.dyn_uhr) || !r->ReadPod(&V.dyn_wachs) || !r->ReadPod(&V.dyn_schrumpf) ||
++      !r->ReadPod(&V.dyn_pendel) || !r->ReadPod(&V.dyn_letzt_r) || !r->ReadPod(&V.dyn_letzt_t) ||
++      !r->ReadPod(&V.fehlgriff) || !r->ReadPod(&V.rueckschreibung) ||
++      !r->ReadPod(&V.uebersetzung) || !r->ReadPod(&V.schnell) ||
++      !r->ReadPod(&V.verdraengt) || !r->ReadPod(&V.gespart)) return false;
++  unsigned long long db = 0;
++  if (!r->ReadPod(&db) || db != dat_bytes()) return false;
++  if (!r->ReadRaw(V.dat, static_cast<size_t>(db))) return false;
++  for (unsigned long long slot = 0; slot < V.rahmen; ++slot) {
++    V.marke[slot] = LEER;
++    V.schmutz[slot] = 0;
++  }
++  zonen_rechne();
++  V.letzte = ~0ULL; V.letzter = nullptr;
++  V.letzte_w = ~0ULL; V.letzter_w = nullptr;
++  if (ftruncate(V.fd, 0) != 0) return false;
++  unsigned long long non_hole = 0;
++  if (!r->ReadPod(&non_hole)) return false;
++  unsigned char buf[SEITE];
++  for (unsigned long long i = 0; i < non_hole; ++i) {
++    unsigned long long pg = 0;
++    if (!r->ReadPod(&pg) || !r->ReadRaw(buf, SEITE)) return false;
++    if (pwrite(V.fd, buf, SEITE, static_cast<off_t>(pg * SEITE)) != SEITE) return false;
++  }
++  return true;
++}
++#endif
+ } // namespace ppmd_page
+ 
+ // ---- helpers for the proxy pointers (ppmd_page_ptr.h) -----------------------
+diff --git a/src/models/ppmd_page.h b/src/models/ppmd_page.h
+index 38060b2..4dc955b 100644
+--- a/src/models/ppmd_page.h
++++ b/src/models/ppmd_page.h
+@@ -9,6 +9,9 @@
+ #include <errno.h>
+ #include <sys/mman.h>
+ #include <sys/syscall.h>
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ static const unsigned long long DYN_STUFE_MIB =
+     (0) ? (0) : 64ULL;
+ static const unsigned long long DYN_HALTE =
+@@ -181,5 +184,9 @@ static inline unsigned char* xl_w(unsigned char* a, unsigned long long len) {
+   return xl_t<1,0,1>(a, len);
+ }
+ 
++#if CMX_CHECKPOINT
++bool CheckpointSave(ckpt::Writer* w);
++bool CheckpointLoad(ckpt::Reader* r);
++#endif
+ } // namespace ppmd_page
+ #endif
+diff --git a/src/predictor.cpp b/src/predictor.cpp
+index e2af0ed..ea22a91 100644
+--- a/src/predictor.cpp
++++ b/src/predictor.cpp
+@@ -1855,3 +1855,113 @@ void Predictor::Pretrain(int bit) {
+   }
+ }
+ 
++
++#if CMX_CHECKPOINT
++bool Predictor::CheckpointSave(ckpt::Writer* w) const {
++  if (!w->WriteTag(ckpt::TAG_PREDICTOR)) return false;
++  if (!w->WritePod(bitl_tf_) || !w->WritePod(bitl_n_tf_) || !w->WritePod(bitl_m1raw_) ||
++      !w->WritePod(bb_z_) || !w->WritePod(bb_ppre_) || !w->WritePod(bitl_override_) ||
++      !w->WritePod(sem_index_) || !w->WritePod(tf1_match_base_) || !w->WritePod(tf1_match_count_) ||
++      !w->WritePod(auxiliary_size_) || !w->WritePod(fxcm_stretched_inputs_) ||
++      !w->WritePod(fxcm_neutral_input_) || !w->WritePod(aux_pr_stretched_) ||
++      !w->WritePod(fw_index_) || !w->WritePod(mxs_ppmd_ix_) || !w->WritePod(end_z_) ||
++      !w->WritePod(sem_s1buf_) || !w->WritePod(bitl_s1buf_) || !w->WritePod(last_p16_) ||
++      !w->WritePod(tf1_slot_output) || !w->WritePod(fw_slot_output) ||
++      !w->WritePod(dictreload::mtc_len) || !w->WritePod(dictreload::ord_x) || !w->WritePod(dictreload::ord_w) ||
++      !w->WritePod(g_mxs_bay) ||
++      !w->WriteVec(tf1_prior_row_) || !w->WriteVec(auxiliary_)) return false;
++
++  // semantic_cache::State (5 mmap buffers + trivially-copyable tail from nins)
++  uint8_t has_sem = (sem_.key != nullptr) ? 1 : 0;
++  if (!w->WritePod(has_sem)) return false;
++  if (has_sem) {
++    if (!w->WriteZeroInitRaw(sem_.key, static_cast<size_t>(semantic_cache::kN) * semantic_cache::kKB) ||
++        !w->WriteZeroInitRaw(sem_.val, static_cast<size_t>(semantic_cache::kN)) ||
++        !w->WriteZeroInitRaw(sem_.slot, static_cast<size_t>(semantic_cache::kL) * (1u << semantic_cache::kB) * semantic_cache::kM * sizeof(semantic_cache::Slot)) ||
++        !w->WriteZeroInitRaw(sem_.epos, static_cast<size_t>(semantic_cache::kN) * sizeof(uint32_t)) ||
++        !w->WriteZeroInitRaw(sem_.hist, static_cast<size_t>(semantic_cache::kHist))) return false;
++  }
++  const char* sem_pod = reinterpret_cast<const char*>(&sem_.nins);
++  size_t sem_pod_n = sizeof(semantic_cache::State) - offsetof(semantic_cache::State, nins);
++  if (!w->WriteRaw(sem_pod, sem_pod_n)) return false;
++  if (!w->WritePod(treff_) || !w->WritePod(adepth_) || !w->WritePod(mxp_l0col_)) return false;
++
++  if (!word_label::CheckpointSave(w, wordlbl_)) return false;
++  if (!manager_.CheckpointSave(w)) return false;
++  if (!sse_.CheckpointSave(w)) return false;
++
++  if (!w->WriteTag(ckpt::TAG_MIXERS)) return false;
++  if (!arena::G().CheckpointSave(w)) return false;
++  for (const auto& m : mixer_0_) if (!m.CheckpointSave(w)) return false;
++  for (const auto& m : mixer_1_) if (!m.CheckpointSave(w)) return false;
++
++  if (!w->WriteTag(ckpt::TAG_MODELS)) return false;
++  for (const auto& m : indirect_ns_models_) if (!m.CheckpointSave(w)) return false;
++  for (const auto& m : indirect_r_models_) if (!m.CheckpointSave(w)) return false;
++  for (const auto& m : direct_models_) if (!m.CheckpointSave(w)) return false;
++  for (const auto& m : match_models_) if (!m.CheckpointSave(w)) return false;
++  if (grammar_match_ && !grammar_match_->CheckpointSave(w)) return false;
++  if (bracket_model_ && !bracket_model_->CheckpointSave(w)) return false;
++  if (byte_model_ && !byte_model_->CheckpointSave(w)) return false;
++  if (tf1_slot_ && !tf1_slot_->CheckpointSave(w)) return false;
++  if (fw_slot_ && !fw_slot_->CheckpointSave(w)) return false;
++  if (!fxcm_model_.CheckpointSave(w)) return false;
++  if (tf1_engine_ && !tf1_engine_->CheckpointSave(w)) return false;
++  return bit_head::CheckpointSave(w);
++}
++
++bool Predictor::CheckpointLoad(ckpt::Reader* r) {
++  auto fail = [](const char* msg) { fprintf(stderr, "[CMX_CKPT] Predictor::CheckpointLoad failed at: %s\n", msg); return false; };
++  if (!r->ExpectTag(ckpt::TAG_PREDICTOR)) return fail("TAG_PREDICTOR");
++  if (!r->ReadPod(&bitl_tf_) || !r->ReadPod(&bitl_n_tf_) || !r->ReadPod(&bitl_m1raw_) ||
++      !r->ReadPod(&bb_z_) || !r->ReadPod(&bb_ppre_) || !r->ReadPod(&bitl_override_) ||
++      !r->ReadPod(&sem_index_) || !r->ReadPod(&tf1_match_base_) || !r->ReadPod(&tf1_match_count_) ||
++      !r->ReadPod(&auxiliary_size_) || !r->ReadPod(&fxcm_stretched_inputs_) ||
++      !r->ReadPod(&fxcm_neutral_input_) || !r->ReadPod(&aux_pr_stretched_) ||
++      !r->ReadPod(&fw_index_) || !r->ReadPod(&mxs_ppmd_ix_) || !r->ReadPod(&end_z_) ||
++      !r->ReadPod(&sem_s1buf_) || !r->ReadPod(&bitl_s1buf_) || !r->ReadPod(&last_p16_) ||
++      !r->ReadPod(&tf1_slot_output) || !r->ReadPod(&fw_slot_output) ||
++      !r->ReadPod(&dictreload::mtc_len) || !r->ReadPod(&dictreload::ord_x) || !r->ReadPod(&dictreload::ord_w) ||
++      !r->ReadPod(&g_mxs_bay) ||
++      !r->ReadVec(&tf1_prior_row_) || !r->ReadVec(&auxiliary_)) return fail("scalars_vecs");
++
++  uint8_t has_sem = 0;
++  if (!r->ReadPod(&has_sem)) return fail("has_sem");
++  if (has_sem) {
++    if (!sem_.key) SemInit();
++    if (!sem_.key ||
++        !r->ReadZeroInitRaw(sem_.key, static_cast<size_t>(semantic_cache::kN) * semantic_cache::kKB) ||
++        !r->ReadZeroInitRaw(sem_.val, static_cast<size_t>(semantic_cache::kN)) ||
++        !r->ReadZeroInitRaw(sem_.slot, static_cast<size_t>(semantic_cache::kL) * (1u << semantic_cache::kB) * semantic_cache::kM * sizeof(semantic_cache::Slot)) ||
++        !r->ReadZeroInitRaw(sem_.epos, static_cast<size_t>(semantic_cache::kN) * sizeof(uint32_t)) ||
++        !r->ReadZeroInitRaw(sem_.hist, static_cast<size_t>(semantic_cache::kHist))) return fail("sem_bufs");
++  }
++  char* sem_pod = reinterpret_cast<char*>(&sem_.nins);
++  size_t sem_pod_n = sizeof(semantic_cache::State) - offsetof(semantic_cache::State, nins);
++  if (!r->ReadRaw(sem_pod, sem_pod_n)) return fail("sem_pod");
++  if (!r->ReadPod(&treff_) || !r->ReadPod(&adepth_) || !r->ReadPod(&mxp_l0col_)) return fail("treff_adepth_mxp");
++
++  if (!word_label::CheckpointLoad(r, wordlbl_)) return fail("word_label");
++  if (!manager_.CheckpointLoad(r)) return fail("manager_");
++  if (!sse_.CheckpointLoad(r)) return fail("sse_");
++
++  if (!r->ExpectTag(ckpt::TAG_MIXERS)) return fail("TAG_MIXERS");
++  if (!arena::G().CheckpointLoad(r)) return fail("arena");
++  for (auto& m : mixer_0_) if (!m.CheckpointLoad(r)) return fail("mixer_0_");
++  for (auto& m : mixer_1_) if (!m.CheckpointLoad(r)) return fail("mixer_1_");
++
++  if (!r->ExpectTag(ckpt::TAG_MODELS)) return fail("TAG_MODELS");
++  for (auto& m : indirect_ns_models_) if (!m.CheckpointLoad(r)) return fail("indirect_ns");
++  for (auto& m : indirect_r_models_) if (!m.CheckpointLoad(r)) return fail("indirect_r");
++  for (auto& m : direct_models_) if (!m.CheckpointLoad(r)) return fail("direct_models");
++  for (auto& m : match_models_) if (!m.CheckpointLoad(r)) return fail("match_models");
++  if (grammar_match_ && !grammar_match_->CheckpointLoad(r)) return fail("grammar_match");
++  if (bracket_model_ && !bracket_model_->CheckpointLoad(r)) return fail("bracket_model");
++  if (byte_model_ && !byte_model_->CheckpointLoad(r)) return fail("byte_model");
++  if (tf1_slot_ && !tf1_slot_->CheckpointLoad(r)) return fail("tf1_slot");
++  if (fw_slot_ && !fw_slot_->CheckpointLoad(r)) return fail("fw_slot");
++  if (!fxcm_model_.CheckpointLoad(r)) return fail("fxcm_model_");
++  if (tf1_engine_ && !tf1_engine_->CheckpointLoad(r)) return fail("tf1_engine_");
++  if (!bit_head::CheckpointLoad(r)) return fail("bit_head"); return true;
++}
++#endif
+diff --git a/src/predictor.h b/src/predictor.h
+index 4baa604..53f27e2 100644
+--- a/src/predictor.h
++++ b/src/predictor.h
+@@ -37,6 +37,12 @@
+ #include "semantic_cache.h"
+ #include "word_label.h"
+ #include "mixer_precond.h"
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
+ 
+ #include "ds/SmallVector.h"
+ #include "ds/emhash_set.hpp"
+@@ -80,6 +86,10 @@ class Predictor {
+   void SemLearn(int bit);
+   // the semantic-cache columns of the BITLSTM row (Predict(), every bit)
+   void SemAppend();
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+ 
+  private:
+   void SemInit();
+diff --git a/src/runner.cpp b/src/runner.cpp
+index 4f9ee4a..dfee7d0 100644
+--- a/src/runner.cpp
++++ b/src/runner.cpp
+@@ -7,6 +7,16 @@
+ #include <string.h>
+ #include <sys/stat.h>
+ #include <malloc.h>
++#if CMX_CHECKPOINT
++#include <unistd.h>
++#include "checkpoint.h"
++#if CMX_CHECKPOINT
++#include "id_exclude.h"
++#include "rule_view.h"
++#include "census_title.h"
++#endif
++
++#endif
+ 
+ #include "preprocess/preprocessor.h"
+ #include "coder/encoder.h"
+@@ -575,6 +585,531 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+   (void)p; (void)c;
+ }
+ 
++
++#if CMX_CHECKPOINT
++namespace {
++static bool SaveExtraGlobals(ckpt::Writer* w) {
++  uint8_t has_rec = wordrec::rec_last ? 1 : 0;
++  if (!w->WritePod(has_rec) || !w->WritePod(wordrec::rec_bucket) ||
++      !w->WritePod(wordrec::rec_n) || !w->WritePod(wordrec::rec_new)) return false;
++  if (has_rec && !w->WriteZeroInitRaw(wordrec::rec_last,
++      static_cast<size_t>(wordrec::kRecSize) * sizeof(unsigned int))) return false;
++
++  uint8_t has_link = pagectx::link ? 1 : 0;
++  if (!w->WritePod(pagectx::surprise) || !w->WritePod(has_link)) return false;
++  if (has_link && !w->WriteZeroInitRaw(pagectx::link, sizeof(pagectx::LinkState))) return false;
++
++  if (!w->WritePod(invariants::stat) || !w->WritePod(invariants::isbn2) ||
++      !w->WritePod(invariants::umr) || !w->WritePod(invariants::cvz) ||
++      !w->WritePod(invariants::tail) || !w->WritePod(invariants::g_isbn_rule)) return false;
++
++  if (!w->WritePod(isbn_check::after_at) ||
++      !w->WritePod(metablock::zw::an) || !w->WritePod(metablock::zw::art) ||
++      !w->WritePod(metablock::zw::bytes) || !w->WritePod(metablock::zw::bits) ||
++      !w->WritePod(rule_view::anker) || !w->WritePod(rule_view::gefuettert) ||
++      !w->WritePod(rule_view::t8) || !w->WritePod(rule_view::z3_orig) ||
++      !w->WritePod(alias_prompt::g_rest) || !w->WritePod(tf_author_prompt::g_ist_autor) ||
++      !w->WritePod(timestamp_skip::g_an) || !w->WritePod(tf_copy_end::g_nach) ||
++      !w->WritePod(mixer_lr::g_layer) ||
++      !w->WritePod(comment_tag::g_tf) || !w->WritePod(comment_tag::g_offen) || !w->WritePod(comment_tag::g_j) ||
++      !w->WritePod(alias_title_subst::g_rest) ||
++      !w->WritePod(census_title::pseudo_kopf) || !w->WritePod(census_title::typ_folgt) ||
++      !w->WritePod(census_title::n_pseudo) || !w->WritePod(census_title::zusatz_i) ||
++      !w->WritePod(census_title::n_aliastab) || !w->WritePod(census_title::n_prompt) ||
++      !w->WritePod(census_title::n_z3) || !w->WritePod(census_title::n_k1) ||
++      !w->WritePod(census_title::n_z3q)) return false;
++
++  if (!w->WritePod(id_exclude::inited) || !w->WritePod(id_exclude::armed) ||
++      !w->WritePod(id_exclude::col) || !w->WritePod(id_exclude::fld) ||
++      !w->WritePod(id_exclude::fcol) || !w->WritePod(id_exclude::bad) ||
++      !w->WritePod(id_exclude::neg) || !w->WritePod(id_exclude::pfx) ||
++      !w->WritePod(id_exclude::revpfx) || !w->WritePod(id_exclude::b1row) ||
++      !w->WritePod(id_exclude::rneg) || !w->WritePod(id_exclude::cur_id) ||
++      !w->WritePod(id_exclude::asc) || !w->WritePod(id_exclude::stat_fire) ||
++      !w->WritePod(id_exclude::stat_hard) || !w->WritePod(id_exclude::stat_lines) ||
++      !w->WritePod(id_exclude::stat_reset) || !w->WritePod(id_exclude::stat_mark) ||
++      !w->WritePod(id_exclude::stat_det) || !w->WritePod(id_exclude::stat_bytes) ||
++      !w->WritePod(id_exclude::cw_n) || !w->WritePod(id_exclude::cw_b) ||
++      !w->WritePod(id_exclude::cw_w) || !w->WritePod(id_exclude::cw_u) ||
++      !w->WritePod(id_exclude::cw_valid) || !w->WritePod(id_exclude::released)) return false;
++
++  uint8_t has_pgf = (id_exclude::pgf.t != nullptr) ? 1 : 0;
++  if (!w->WritePod(id_exclude::pgf.n) || !w->WritePod(has_pgf)) return false;
++  if (has_pgf && !w->WriteZeroInitRaw(id_exclude::pgf.t,
++      static_cast<size_t>(id_exclude::pgf.n + 1) * sizeof(int))) return false;
++
++  const auto& rv = id_exclude::revt;
++  uint8_t has_leaf = (rv.leaf_ != nullptr) ? 1 : 0;
++  if (!w->WritePod(rv.D) || !w->WritePod(rv.lo) || !w->WritePod(rv.hi) ||
++      !w->WritePod(rv.off) || !w->WritePod(rv.size_) || !w->WritePod(rv.pow10) ||
++      !w->WritePod(has_leaf)) return false;
++  if (has_leaf) {
++    for (int k = 0; k < rv.D; ++k) {
++      uint8_t has_fk = (rv.free_[k] != nullptr) ? 1 : 0;
++      if (!w->WritePod(has_fk)) return false;
++      if (has_fk && !w->WriteZeroInitRaw(rv.free_[k], static_cast<size_t>(rv.size_[k]) * sizeof(int))) return false;
++    }
++    if (!w->WriteZeroInitRaw(rv.leaf_, static_cast<size_t>((rv.size_[rv.D] + 7) / 8))) return false;
++  }
++  return true;
++}
++
++static bool LoadExtraGlobals(ckpt::Reader* r) {
++  uint8_t has_rec = 0;
++  if (!r->ReadPod(&has_rec) || !r->ReadPod(&wordrec::rec_bucket) ||
++      !r->ReadPod(&wordrec::rec_n) || !r->ReadPod(&wordrec::rec_new)) return false;
++  if (has_rec) {
++    if (!wordrec::rec_last) wordrec::rec_last = wordrec::RecAlloc();
++    if (!wordrec::rec_last || !r->ReadZeroInitRaw(wordrec::rec_last,
++        static_cast<size_t>(wordrec::kRecSize) * sizeof(unsigned int))) return false;
++  }
++
++  uint8_t has_link = 0;
++  if (!r->ReadPod(&pagectx::surprise) || !r->ReadPod(&has_link)) return false;
++  if (has_link) {
++    if (!pagectx::link) pagectx::link = pagectx::LinkAlloc();
++    if (!pagectx::link || !r->ReadZeroInitRaw(pagectx::link, sizeof(pagectx::LinkState))) return false;
++  }
++
++  if (!r->ReadPod(&invariants::stat) || !r->ReadPod(&invariants::isbn2) ||
++      !r->ReadPod(&invariants::umr) || !r->ReadPod(&invariants::cvz) ||
++      !r->ReadPod(&invariants::tail) || !r->ReadPod(&invariants::g_isbn_rule)) return false;
++
++  if (!r->ReadPod(&isbn_check::after_at) ||
++      !r->ReadPod(&metablock::zw::an) || !r->ReadPod(&metablock::zw::art) ||
++      !r->ReadPod(&metablock::zw::bytes) || !r->ReadPod(&metablock::zw::bits) ||
++      !r->ReadPod(&rule_view::anker) || !r->ReadPod(&rule_view::gefuettert) ||
++      !r->ReadPod(&rule_view::t8) || !r->ReadPod(&rule_view::z3_orig) ||
++      !r->ReadPod(&alias_prompt::g_rest) || !r->ReadPod(&tf_author_prompt::g_ist_autor) ||
++      !r->ReadPod(&timestamp_skip::g_an) || !r->ReadPod(&tf_copy_end::g_nach) ||
++      !r->ReadPod(&mixer_lr::g_layer) ||
++      !r->ReadPod(&comment_tag::g_tf) || !r->ReadPod(&comment_tag::g_offen) || !r->ReadPod(&comment_tag::g_j) ||
++      !r->ReadPod(&alias_title_subst::g_rest) ||
++      !r->ReadPod(&census_title::pseudo_kopf) || !r->ReadPod(&census_title::typ_folgt) ||
++      !r->ReadPod(&census_title::n_pseudo) || !r->ReadPod(&census_title::zusatz_i) ||
++      !r->ReadPod(&census_title::n_aliastab) || !r->ReadPod(&census_title::n_prompt) ||
++      !r->ReadPod(&census_title::n_z3) || !r->ReadPod(&census_title::n_k1) ||
++      !r->ReadPod(&census_title::n_z3q)) return false;
++
++  if (!r->ReadPod(&id_exclude::inited) || !r->ReadPod(&id_exclude::armed) ||
++      !r->ReadPod(&id_exclude::col) || !r->ReadPod(&id_exclude::fld) ||
++      !r->ReadPod(&id_exclude::fcol) || !r->ReadPod(&id_exclude::bad) ||
++      !r->ReadPod(&id_exclude::neg) || !r->ReadPod(&id_exclude::pfx) ||
++      !r->ReadPod(&id_exclude::revpfx) || !r->ReadPod(&id_exclude::b1row) ||
++      !r->ReadPod(&id_exclude::rneg) || !r->ReadPod(&id_exclude::cur_id) ||
++      !r->ReadPod(&id_exclude::asc) || !r->ReadPod(&id_exclude::stat_fire) ||
++      !r->ReadPod(&id_exclude::stat_hard) || !r->ReadPod(&id_exclude::stat_lines) ||
++      !r->ReadPod(&id_exclude::stat_reset) || !r->ReadPod(&id_exclude::stat_mark) ||
++      !r->ReadPod(&id_exclude::stat_det) || !r->ReadPod(&id_exclude::stat_bytes) ||
++      !r->ReadPod(&id_exclude::cw_n) || !r->ReadPod(&id_exclude::cw_b) ||
++      !r->ReadPod(&id_exclude::cw_w) || !r->ReadPod(&id_exclude::cw_u) ||
++      !r->ReadPod(&id_exclude::cw_valid) || !r->ReadPod(&id_exclude::released)) return false;
++
++  uint8_t has_pgf = 0;
++  if (!r->ReadPod(&id_exclude::pgf.n) || !r->ReadPod(&has_pgf)) return false;
++  if (has_pgf) {
++    if (!id_exclude::pgf.t) id_exclude::pgf.Init(id_exclude::pgf.n);
++    if (!r->ReadZeroInitRaw(id_exclude::pgf.t,
++        static_cast<size_t>(id_exclude::pgf.n + 1) * sizeof(int))) return false;
++  }
++
++  auto& rv = id_exclude::revt;
++  uint8_t has_leaf = 0;
++  if (!r->ReadPod(&rv.D) || !r->ReadPod(&rv.lo) || !r->ReadPod(&rv.hi) ||
++      !r->ReadPod(&rv.off) || !r->ReadPod(&rv.size_) || !r->ReadPod(&rv.pow10) ||
++      !r->ReadPod(&has_leaf)) return false;
++  if (has_leaf) {
++    for (int k = 0; k < rv.D; ++k) {
++      uint8_t has_fk = 0;
++      if (!r->ReadPod(&has_fk)) return false;
++      if (has_fk) {
++        if (!rv.free_[k]) rv.free_[k] = (int*)calloc(static_cast<size_t>(rv.size_[k]), sizeof(int));
++        if (!rv.free_[k] || !r->ReadZeroInitRaw(rv.free_[k], static_cast<size_t>(rv.size_[k]) * sizeof(int))) return false;
++      }
++    }
++    if (!rv.leaf_) rv.leaf_ = (unsigned char*)calloc(static_cast<size_t>((rv.size_[rv.D] + 7) / 8), 1);
++    if (!rv.leaf_ || !r->ReadZeroInitRaw(rv.leaf_, static_cast<size_t>((rv.size_[rv.D] + 7) / 8))) return false;
++  }
++  return true;
++}
++
++static bool SaveRunnerGlobals(ckpt::Writer* w, unsigned long long pos, int sem_pb) {
++  return w->WriteTag(ckpt::TAG_RUNNER) &&
++         w->WritePod(pos) &&
++         w->WritePod(sem_pb) &&
++         w->WritePod(dict_runs::z) &&
++         w->WritePod(run_mode::gram) &&
++         w->WritePod(metablock::mk) &&
++         w->WritePod(ppmd_meta::block_fertig) &&
++         w->WritePod(ppmd_meta::zeile_fertig) &&
++         w->WritePod(invariants::g_injected_byte) &&
++         w->WritePod(redirect_table::tab) &&
++         w->WritePod(dict_article::strom) &&
++         w->WritePod(dict_article::wrt) &&
++         SaveExtraGlobals(w);
++}
++static bool LoadRunnerGlobals(ckpt::Reader* r, unsigned long long* pos_out, int* sem_pb_out) {
++  return r->ExpectTag(ckpt::TAG_RUNNER) &&
++         r->ReadPod(pos_out) &&
++         r->ReadPod(sem_pb_out) &&
++         r->ReadPod(&dict_runs::z) &&
++         r->ReadPod(&run_mode::gram) &&
++         r->ReadPod(&metablock::mk) &&
++         r->ReadPod(&ppmd_meta::block_fertig) &&
++         r->ReadPod(&ppmd_meta::zeile_fertig) &&
++         r->ReadPod(&invariants::g_injected_byte) &&
++         r->ReadPod(&redirect_table::tab) &&
++         r->ReadPod(&dict_article::strom) &&
++         r->ReadPod(&dict_article::wrt) &&
++         LoadExtraGlobals(r);
++}
++
++static bool DoEncodeSave(const ckpt::Config& cfg, unsigned long long pos,
++                         unsigned long long input_bytes, int sem_pb,
++                         FILE* is, FILE* os, Encoder& e, Predictor* p,
++                         const char* output_path) {
++  char ckpt_path[600], man_path[600];
++  snprintf(ckpt_path, sizeof(ckpt_path), "%s/checkpoint.bin.zst", cfg.out_dir);
++  snprintf(man_path, sizeof(man_path), "%s/checkpoint_manifest.json", cfg.out_dir);
++
++  ckpt::Writer w;
++  if (!w.Open(ckpt_path, cfg.zstd_level)) return false;
++  if (!SaveRunnerGlobals(&w, pos, sem_pb) ||
++      !e.CheckpointSave(&w) ||
++      !p->CheckpointSave(&w)) return false;
++  char raw_sha[65] = {0}, file_sha[65] = {0};
++  if (!w.Close(raw_sha, file_sha)) return false;
++
++  uint64_t ar_bytes = static_cast<uint64_t>(ftello(os));
++  char ar_sha[65] = {0};
++  if (!ckpt::Sha256File(output_path, ar_bytes, ar_sha)) return false;
++
++  // Non-destructive lookahead on min(10000, input_bytes - pos) bytes
++  uint64_t lk_n = (input_bytes > pos) ? (input_bytes - pos) : 0;
++  if (lk_n > 10000ULL) lk_n = 10000ULL;
++  ckpt::Sha256 lk_sha;
++  char lk_hex[65] = {0};
++  if (lk_n > 0) {
++    ckpt::g_lookahead_active = true;
++    ckpt::g_lookahead_sha = &lk_sha;
++    if (fseeko(is, static_cast<off_t>(pos), SEEK_SET) != 0) return false;
++    int l_sem_pb = sem_pb;
++    for (uint64_t k = 0; k < lk_n; ++k) {
++      int ch = fgetc(is);
++      if (ch == EOF) return false;
++      unsigned char c = static_cast<unsigned char>(ch);
++      p->SemByteStart(l_sem_pb);
++      l_sem_pb = c;
++      const int zw = p->Tf1ZwangByte();
++      if (zw >= 0) {
++        for (int j = 7; j >= 0; --j) e.ObserveKnownBit((zw >> j) & 1);
++        if (run_mode::gram.ByteActive(pos + k)) run_mode::gram.NextByte((unsigned int)zw);
++      } else if (metablock::zw::an) {
++        TextStartSepEnc(e, c, pos + k);
++      } else if (run_mode::gram.ByteActive(pos + k)) {
++        unsigned int ctx = 1;
++        for (int j = 7; j >= 0; --j) {
++          const int bit = (c >> j) & 1;
++          const int f = run_mode::gram.Forced(ctx);
++          if (f < 0) { run_mode::gram.CountFree(ctx); e.Encode(bit); }
++          else { run_mode::gram.CountKnown(ctx); e.ObserveKnownBit(bit); }
++          ctx += ctx + bit;
++        }
++        run_mode::gram.NextByte(c);
++      } else {
++        for (int j = 7; j >= 0; --j) e.Encode((c >> j) & 1);
++      }
++      AfterStreamByte(p, c);
++    }
++    ckpt::g_lookahead_active = false;
++    ckpt::g_lookahead_sha = nullptr;
++  }
++  lk_sha.FinalHex(lk_hex);
++
++  ckpt::Manifest m;
++  snprintf(m.mode, sizeof(m.mode), "encode");
++  m.pos = pos;
++  m.total_bytes = input_bytes;
++  m.archive_bytes = ar_bytes;
++  m.restored_bytes = 0;
++  m.sem_pb = sem_pb;
++  m.lookahead_bytes = lk_n;
++  memcpy(m.raw_stream_sha256, raw_sha, 65);
++  memcpy(m.checkpoint_sha256, file_sha, 65);
++  memcpy(m.archive_prefix_sha256, ar_sha, 65);
++  memcpy(m.expected_next_10k_sha256, lk_hex, 65);
++  if (!m.WriteJson(man_path)) return false;
++  fprintf(stderr, "[CMX_CKPT] saved encode checkpoint pos=%llu archive_bytes=%llu lookahead=%llu\n",
++          pos, static_cast<unsigned long long>(ar_bytes), static_cast<unsigned long long>(lk_n));
++  fflush(stderr);
++  return true;
++}
++
++static bool DoEncodeResume(const ckpt::Config& cfg, unsigned long long input_bytes,
++                           unsigned long long* pos_out, int* sem_pb_out,
++                           FILE* is, FILE* os, Encoder& e, Predictor* p,
++                           const char* output_path) {
++  char ckpt_path[600], man_path[600];
++  snprintf(ckpt_path, sizeof(ckpt_path), "%s/checkpoint.bin.zst", cfg.resume_dir);
++  snprintf(man_path, sizeof(man_path), "%s/checkpoint_manifest.json", cfg.resume_dir);
++  ckpt::Manifest m;
++  if (!m.ReadJson(man_path)) {
++    fprintf(stderr, "[CMX_CKPT] failed to read manifest %s\n", man_path);
++    return false;
++  }
++  char csha[65] = {0};
++  if (!ckpt::Sha256File(ckpt_path, ~0ULL, csha) || strcmp(csha, m.checkpoint_sha256) != 0) {
++    fprintf(stderr, "[CMX_CKPT] checkpoint_sha256 mismatch\n");
++    return false;
++  }
++  if (ftruncate(fileno(os), static_cast<off_t>(m.archive_bytes)) != 0) { fprintf(stderr, "[CMX_CKPT] ftruncate failed\n"); return false; }
++  fflush(os);
++  char asha[65] = {0};
++  if (!ckpt::Sha256File(output_path, m.archive_bytes, asha) || strcmp(asha, m.archive_prefix_sha256) != 0) {
++    fprintf(stderr, "[CMX_CKPT] archive_prefix_sha256 mismatch\n");
++    return false;
++  }
++
++  auto load_once = [&]() -> bool {
++    ckpt::Reader r;
++    if (!r.Open(ckpt_path)) { fprintf(stderr, "[CMX_CKPT] r.Open failed\n"); return false; }
++    if (!LoadRunnerGlobals(&r, pos_out, sem_pb_out)) { fprintf(stderr, "[CMX_CKPT] LoadRunnerGlobals failed\n"); return false; }
++    if (!e.CheckpointLoad(&r)) { fprintf(stderr, "[CMX_CKPT] e.CheckpointLoad failed\n"); return false; }
++    if (!p->CheckpointLoad(&r)) { fprintf(stderr, "[CMX_CKPT] p->CheckpointLoad failed\n"); return false; }
++    char raw_sha[65] = {0};
++    if (!r.Close(raw_sha) || strcmp(raw_sha, m.raw_stream_sha256) != 0) {
++      fprintf(stderr, "[CMX_CKPT] raw_stream_sha256 mismatch\n");
++      return false;
++    }
++    return true;
++  };
++  ckpt::g_zero_holes_on_read = false;
++  if (!load_once()) return false;
++
++  if (cfg.verify_10k && m.lookahead_bytes > 0) {
++    if (fseeko(is, static_cast<off_t>(*pos_out), SEEK_SET) != 0) return false;
++    ckpt::Sha256 lk_sha;
++    ckpt::g_lookahead_active = true;
++    ckpt::g_lookahead_sha = &lk_sha;
++    int l_sem_pb = *sem_pb_out;
++    for (uint64_t k = 0; k < m.lookahead_bytes; ++k) {
++      int ch = fgetc(is);
++      if (ch == EOF) return false;
++      unsigned char c = static_cast<unsigned char>(ch);
++      p->SemByteStart(l_sem_pb);
++      l_sem_pb = c;
++      const int zw = p->Tf1ZwangByte();
++      if (zw >= 0) {
++        for (int j = 7; j >= 0; --j) e.ObserveKnownBit((zw >> j) & 1);
++        if (run_mode::gram.ByteActive(*pos_out + k)) run_mode::gram.NextByte((unsigned int)zw);
++      } else if (metablock::zw::an) {
++        TextStartSepEnc(e, c, *pos_out + k);
++      } else if (run_mode::gram.ByteActive(*pos_out + k)) {
++        unsigned int ctx = 1;
++        for (int j = 7; j >= 0; --j) {
++          const int bit = (c >> j) & 1;
++          const int f = run_mode::gram.Forced(ctx);
++          if (f < 0) { run_mode::gram.CountFree(ctx); e.Encode(bit); }
++          else { run_mode::gram.CountKnown(ctx); e.ObserveKnownBit(bit); }
++          ctx += ctx + bit;
++        }
++        run_mode::gram.NextByte(c);
++      } else {
++        for (int j = 7; j >= 0; --j) e.Encode((c >> j) & 1);
++      }
++      AfterStreamByte(p, c);
++    }
++    ckpt::g_lookahead_active = false;
++    ckpt::g_lookahead_sha = nullptr;
++    char lk_hex[65] = {0};
++    lk_sha.FinalHex(lk_hex);
++    if (strcmp(lk_hex, m.expected_next_10k_sha256) != 0) {
++      fprintf(stderr, "[CMX_CKPT] lookahead SHA256 mismatch: got %s expected %s\n",
++              lk_hex, m.expected_next_10k_sha256);
++      return false;
++    }
++    ckpt::g_zero_holes_on_read = true;
++    bool ok2 = load_once();
++    ckpt::g_zero_holes_on_read = false;
++    if (!ok2) return false;
++  }
++
++  if (fseeko(is, static_cast<off_t>(*pos_out), SEEK_SET) != 0) return false;
++  if (fseeko(os, 0, SEEK_END) != 0) return false;
++  (void)input_bytes;
++  fprintf(stderr, "[CMX_CKPT] resumed encode at pos=%llu archive_bytes=%llu\n",
++          *pos_out, static_cast<unsigned long long>(m.archive_bytes));
++  return true;
++}
++
++static bool DoDecodeSave(const ckpt::Config& cfg, unsigned long long pos,
++                         unsigned long long output_length, int sem_pb,
++                         FILE* is, FILE* os, Decoder& d, Predictor* p,
++                         const char* input_path) {
++  char ckpt_path[600], man_path[600];
++  snprintf(ckpt_path, sizeof(ckpt_path), "%s/checkpoint.bin.zst", cfg.out_dir);
++  snprintf(man_path, sizeof(man_path), "%s/checkpoint_manifest.json", cfg.out_dir);
++  fflush(os);
++  uint64_t ar_off = static_cast<uint64_t>(ftello(is));
++
++  ckpt::Writer w;
++  if (!w.Open(ckpt_path, cfg.zstd_level)) return false;
++  if (!SaveRunnerGlobals(&w, pos, sem_pb) ||
++      !d.CheckpointSave(&w) ||
++      !p->CheckpointSave(&w)) return false;
++  char raw_sha[65] = {0}, file_sha[65] = {0};
++  if (!w.Close(raw_sha, file_sha)) return false;
++
++  char ar_sha[65] = {0};
++  if (!ckpt::Sha256File(input_path, ar_off, ar_sha)) return false;
++
++  uint64_t lk_n = (output_length > pos) ? (output_length - pos) : 0;
++  if (lk_n > 10000ULL) lk_n = 10000ULL;
++  ckpt::Sha256 lk_sha;
++  char lk_hex[65] = {0};
++  if (lk_n > 0) {
++    ckpt::g_lookahead_active = true;
++    ckpt::g_lookahead_sha = &lk_sha;
++    int l_sem_pb = sem_pb;
++    for (uint64_t k = 0; k < lk_n; ++k) {
++      int byte = 1;
++      p->SemByteStart(l_sem_pb);
++      const int zw = p->Tf1ZwangByte();
++      if (zw >= 0) {
++        for (int j = 7; j >= 0; --j) d.ObserveKnownBit((zw >> j) & 1);
++        byte = 256 + zw;
++        if (run_mode::gram.ByteActive(pos + k)) run_mode::gram.NextByte((unsigned int)zw);
++      } else if (metablock::zw::an) {
++        byte = TextStartSepDec(d);
++      } else if (run_mode::gram.ByteActive(pos + k)) {
++        while (byte < 256) {
++          const int f = run_mode::gram.Forced((unsigned int)byte);
++          int bit = (f < 0) ? (run_mode::gram.CountFree((unsigned int)byte), d.Decode())
++                            : (run_mode::gram.CountKnown((unsigned int)byte), d.ObserveKnownBit(f), f);
++          byte += byte + bit;
++        }
++        run_mode::gram.NextByte((unsigned int)byte & 255);
++      } else {
++        while (byte < 256) byte += byte + d.Decode();
++      }
++      l_sem_pb = byte & 255;
++      AfterStreamByte(p, static_cast<unsigned char>(byte & 255));
++    }
++    ckpt::g_lookahead_active = false;
++    ckpt::g_lookahead_sha = nullptr;
++  }
++  lk_sha.FinalHex(lk_hex);
++
++  ckpt::Manifest m;
++  snprintf(m.mode, sizeof(m.mode), "decode");
++  m.pos = pos;
++  m.total_bytes = output_length;
++  m.archive_bytes = ar_off;
++  m.restored_bytes = pos;
++  m.sem_pb = sem_pb;
++  m.lookahead_bytes = lk_n;
++  memcpy(m.raw_stream_sha256, raw_sha, 65);
++  memcpy(m.checkpoint_sha256, file_sha, 65);
++  memcpy(m.archive_prefix_sha256, ar_sha, 65);
++  memcpy(m.expected_next_10k_sha256, lk_hex, 65);
++  if (!m.WriteJson(man_path)) return false;
++  fprintf(stderr, "[CMX_CKPT] saved decode checkpoint pos=%llu archive_off=%llu lookahead=%llu\n",
++          pos, static_cast<unsigned long long>(ar_off), static_cast<unsigned long long>(lk_n));
++  fflush(stderr);
++  return true;
++}
++
++static bool DoDecodeResume(const ckpt::Config& cfg, unsigned long long output_length,
++                           unsigned long long* pos_out, int* sem_pb_out,
++                           FILE* is, FILE* os, Decoder& d, Predictor* p,
++                           const char* input_path) {
++  char ckpt_path[600], man_path[600];
++  snprintf(ckpt_path, sizeof(ckpt_path), "%s/checkpoint.bin.zst", cfg.resume_dir);
++  snprintf(man_path, sizeof(man_path), "%s/checkpoint_manifest.json", cfg.resume_dir);
++  ckpt::Manifest m;
++  if (!m.ReadJson(man_path)) return false;
++  char csha[65] = {0};
++  if (!ckpt::Sha256File(ckpt_path, ~0ULL, csha) || strcmp(csha, m.checkpoint_sha256) != 0) {
++    fprintf(stderr, "[CMX_CKPT] decode checkpoint_sha256 mismatch\n");
++    return false;
++  }
++  char asha[65] = {0};
++  if (!ckpt::Sha256File(input_path, m.archive_bytes, asha) || strcmp(asha, m.archive_prefix_sha256) != 0) {
++    fprintf(stderr, "[CMX_CKPT] decode archive_prefix_sha256 mismatch\n");
++    return false;
++  }
++  if (ftruncate(fileno(os), static_cast<off_t>(m.restored_bytes)) != 0) return false;
++  if (fseeko(os, 0, SEEK_END) != 0) return false;
++
++  auto load_once = [&]() -> bool {
++    ckpt::Reader r;
++    if (!r.Open(ckpt_path)) return false;
++    if (!LoadRunnerGlobals(&r, pos_out, sem_pb_out) ||
++        !d.CheckpointLoad(&r) ||
++        !p->CheckpointLoad(&r)) return false;
++    char raw_sha[65] = {0};
++    if (!r.Close(raw_sha) || strcmp(raw_sha, m.raw_stream_sha256) != 0) return false;
++    return true;
++  };
++  ckpt::g_zero_holes_on_read = false;
++  if (!load_once()) return false;
++
++  if (cfg.verify_10k && m.lookahead_bytes > 0) {
++    if (fseeko(is, static_cast<off_t>(m.archive_bytes), SEEK_SET) != 0) return false;
++    ckpt::Sha256 lk_sha;
++    ckpt::g_lookahead_active = true;
++    ckpt::g_lookahead_sha = &lk_sha;
++    int l_sem_pb = *sem_pb_out;
++    for (uint64_t k = 0; k < m.lookahead_bytes; ++k) {
++      int byte = 1;
++      p->SemByteStart(l_sem_pb);
++      const int zw = p->Tf1ZwangByte();
++      if (zw >= 0) {
++        for (int j = 7; j >= 0; --j) d.ObserveKnownBit((zw >> j) & 1);
++        byte = 256 + zw;
++        if (run_mode::gram.ByteActive(*pos_out + k)) run_mode::gram.NextByte((unsigned int)zw);
++      } else if (metablock::zw::an) {
++        byte = TextStartSepDec(d);
++      } else if (run_mode::gram.ByteActive(*pos_out + k)) {
++        while (byte < 256) {
++          const int f = run_mode::gram.Forced((unsigned int)byte);
++          int bit = (f < 0) ? (run_mode::gram.CountFree((unsigned int)byte), d.Decode())
++                            : (run_mode::gram.CountKnown((unsigned int)byte), d.ObserveKnownBit(f), f);
++          byte += byte + bit;
++        }
++        run_mode::gram.NextByte((unsigned int)byte & 255);
++      } else {
++        while (byte < 256) byte += byte + d.Decode();
++      }
++      l_sem_pb = byte & 255;
++      AfterStreamByte(p, static_cast<unsigned char>(byte & 255));
++    }
++    ckpt::g_lookahead_active = false;
++    ckpt::g_lookahead_sha = nullptr;
++    char lk_hex[65] = {0};
++    lk_sha.FinalHex(lk_hex);
++    if (strcmp(lk_hex, m.expected_next_10k_sha256) != 0) {
++      fprintf(stderr, "[CMX_CKPT] decode lookahead mismatch\n");
++      return false;
++    }
++    ckpt::g_zero_holes_on_read = true;
++    bool ok2 = load_once();
++    ckpt::g_zero_holes_on_read = false;
++    if (!ok2) return false;
++  }
++  if (fseeko(is, static_cast<off_t>(m.archive_bytes), SEEK_SET) != 0) return false;
++
++  (void)output_length;
++  fprintf(stderr, "[CMX_CKPT] resumed decode at pos=%llu archive_off=%llu\n",
++          *pos_out, static_cast<unsigned long long>(m.archive_bytes));
++  return true;
++}
++
++static const char* g_ckpt_input_path = nullptr;
++static const char* g_ckpt_output_path = nullptr;
++}  // namespace
++#endif
++
+ void Compress(unsigned long long input_bytes, FILE* is,
+     FILE* os, unsigned long long* output_bytes, Predictor* p) {
+   Encoder e(os, p);
+@@ -588,12 +1123,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
+   const size_t buffer_size = sizeof buffer;
+   unsigned long long pos = 0;
+   int sem_pb = 0;   // the previous stream byte (0 before the first)
++#if CMX_CHECKPOINT
++  ckpt::Config ckpt_cfg = ckpt::LoadConfig();
++  if (ckpt_cfg.resume_dir[0] != '\0') {
++    if (!DoEncodeResume(ckpt_cfg, input_bytes, &pos, &sem_pb, is, os, e, p, g_ckpt_output_path)) _exit(2);
++  }
++#endif
+   while (pos < input_bytes) {
+     const size_t chunk = static_cast<size_t>(
+         std::min<unsigned long long>(buffer_size, input_bytes - pos));
+     const size_t got = fread(buffer, 1, chunk, is);
+     if (got == 0) break;
+     for (size_t i = 0; i < got; ++i) {
++#if CMX_CHECKPOINT
++      if (ckpt::ShouldCheckpoint(ckpt_cfg, pos)) {
++        if (!DoEncodeSave(ckpt_cfg, pos, input_bytes, sem_pb, is, os, e, p, g_ckpt_output_path)) _exit(3);
++        _exit(0);
++      }
++#endif
+       unsigned char c = static_cast<unsigned char>(buffer[i]);
+       p->SemByteStart(sem_pb);
+       sem_pb = c;
+@@ -666,7 +1213,20 @@ void Decompress(unsigned long long output_length, FILE* is,
+   unsigned long long prog_left = 1;
+   ClearOutput();
+   int sem_pb = 0;   // the previous stream byte (0 before the first)
+-  for(unsigned long long pos = 0; pos < output_length; ++pos) {
++  unsigned long long pos = 0;
++#if CMX_CHECKPOINT
++  ckpt::Config ckpt_cfg = ckpt::LoadConfig();
++  if (ckpt_cfg.resume_dir[0] != '\0') {
++    if (!DoDecodeResume(ckpt_cfg, output_length, &pos, &sem_pb, is, os, d, p, g_ckpt_input_path)) _exit(2);
++  }
++#endif
++  for(; pos < output_length; ++pos) {
++#if CMX_CHECKPOINT
++    if (ckpt::ShouldCheckpoint(ckpt_cfg, pos)) {
++      if (!DoDecodeSave(ckpt_cfg, pos, output_length, sem_pb, is, os, d, p, g_ckpt_input_path)) _exit(3);
++      _exit(0);
++    }
++#endif
+     int byte = 1;
+     p->SemByteStart(sem_pb);
+     const int zw = p->Tf1ZwangByte();
+@@ -733,7 +1293,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
+     unsigned long long* input_bytes, unsigned long long* output_bytes) {
+   FILE* data_in = fopen(input_path.c_str(), "rb");
+   if (!data_in) return false;
++#if CMX_CHECKPOINT
++  g_ckpt_input_path = temp_path.c_str();
++  g_ckpt_output_path = output_path.c_str();
++  const char* ckpt_resume = getenv("CMX_CKPT_RESUME_DIR");
++  FILE* data_out = (ckpt_resume && *ckpt_resume) ? fopen(output_path.c_str(), "r+b") : fopen(output_path.c_str(), "wb");
++#else
+   FILE* data_out = fopen(output_path.c_str(), "wb");
++#endif
+   if (!data_out) return false;
+   fseek(data_in, 0L, SEEK_END);
+   *input_bytes = ftell(data_in);
+@@ -800,7 +1367,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+   FILE* temp_in = fopen(temp_path.c_str(), "rb");
+   if (!temp_in) return false;
+ 
++#if CMX_CHECKPOINT
++  g_ckpt_input_path = temp_path.c_str();
++  g_ckpt_output_path = output_path.c_str();
++  const char* ckpt_resume = getenv("CMX_CKPT_RESUME_DIR");
++  FILE* data_out = (ckpt_resume && *ckpt_resume) ? fopen(output_path.c_str(), "r+b") : fopen(output_path.c_str(), "wb");
++#else
+   FILE* data_out = fopen(output_path.c_str(), "wb");
++#endif
+   if (!data_out) return false;
+ 
+   fseek(temp_in, 0L, SEEK_END);
+@@ -812,7 +1386,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+   vocab_frozen::g_aux = true;
+ #endif
+   vocab_frozen::FillVocab(&vocab);
++#if CMX_CHECKPOINT
++  { const char* cr = getenv("CMX_CKPT_RESUME_DIR"); if (!(cr && *cr)) WriteHeaderVocfix(temp_bytes, dictionary != NULL, data_out); }
++#else
+   WriteHeaderVocfix(temp_bytes, dictionary != NULL, data_out);
++#endif
+ 
+   dict_article::strom = temp_bytes;
+   dict_article::wrt = dictionary != NULL;
+@@ -852,7 +1430,14 @@ bool RunDecompression(const std::string& input_path,
+     Predictor p(vocab);
+     HUGEPAGE_COLLAPSE("d-init");
+ 
++#if CMX_CHECKPOINT
++    g_ckpt_input_path = input_path.c_str();
++    g_ckpt_output_path = temp_path.c_str();
++    const char* ckpt_resume = getenv("CMX_CKPT_RESUME_DIR");
++    FILE* temp_out = (ckpt_resume && *ckpt_resume) ? fopen(temp_path.c_str(), "r+b") : fopen(temp_path.c_str(), "wb");
++#else
+     FILE* temp_out = fopen(temp_path.c_str(), "wb");
++#endif
+     if (!temp_out) return false;
+ 
+     console_progress::PhaseEnd();   // "pretraining ..." ends here
+diff --git a/src/tf1/opt/model_opt.cpp b/src/tf1/opt/model_opt.cpp
+index fb75afd..63dd630 100644
+--- a/src/tf1/opt/model_opt.cpp
++++ b/src/tf1/opt/model_opt.cpp
+@@ -1268,3 +1268,40 @@ const float* TransformerOpt::fw_probs() const { return impl->fw_probs208; }
+ 
+ }  // namespace opt
+ }  // namespace fx2
++
++#if CMX_CHECKPOINT
++namespace fx2 {
++namespace opt {
++bool TransformerOpt::CheckpointSave(ckpt::Writer* w) const {
++  const auto* p = impl.get();
++  if (!w->WritePod(p->kind) || !w->WritePod(p->t) || !w->WritePod(p->rope_off)) return false;
++  uint64_t sp_n = static_cast<uint64_t>(p->spool.bytes);
++  if (!w->WritePod(sp_n) || !w->WriteRaw(p->spool.p, p->spool.bytes)) return false;
++  // ZRow + ArRow + TransformerOptImpl scalar/array state (excluding M and spool/kst/kvf/kvi/fw_dW)
++  const char* z_start = reinterpret_cast<const char*>(static_cast<const ZRow*>(p));
++  if (!w->WriteRaw(z_start, sizeof(ZRow))) return false;
++  const char* sc_start = reinterpret_cast<const char*>(&p->skip_store);
++  size_t sc_bytes = offsetof(TransformerOptImpl, fw_dW) - offsetof(TransformerOptImpl, skip_store);
++  if (!w->WriteRaw(sc_start, sc_bytes)) return false;
++  const char* fw_start = reinterpret_cast<const char*>(&p->fw_nnz);
++  size_t fw_bytes = sizeof(TransformerOptImpl) - offsetof(TransformerOptImpl, fw_nnz);
++  return w->WriteRaw(fw_start, fw_bytes);
++}
++bool TransformerOpt::CheckpointLoad(ckpt::Reader* r) {
++  auto* p = impl.get();
++  AttnKind k = AttnKind::KVF32;
++  if (!r->ReadPod(&k) || k != p->kind || !r->ReadPod(&p->t) || !r->ReadPod(&p->rope_off)) return false;
++  uint64_t sp_n = 0;
++  if (!r->ReadPod(&sp_n) || sp_n != p->spool.bytes || !r->ReadRaw(p->spool.p, p->spool.bytes)) return false;
++  char* z_start = reinterpret_cast<char*>(static_cast<ZRow*>(p));
++  if (!r->ReadRaw(z_start, sizeof(ZRow))) return false;
++  char* sc_start = reinterpret_cast<char*>(&p->skip_store);
++  size_t sc_bytes = offsetof(TransformerOptImpl, fw_dW) - offsetof(TransformerOptImpl, skip_store);
++  if (!r->ReadRaw(sc_start, sc_bytes)) return false;
++  char* fw_start = reinterpret_cast<char*>(&p->fw_nnz);
++  size_t fw_bytes = sizeof(TransformerOptImpl) - offsetof(TransformerOptImpl, fw_nnz);
++  return r->ReadRaw(fw_start, fw_bytes);
++}
++}  // namespace opt
++}  // namespace fx2
++#endif
+diff --git a/src/tf1/opt/model_opt.h b/src/tf1/opt/model_opt.h
+index a84db37..6cf6861 100644
+--- a/src/tf1/opt/model_opt.h
++++ b/src/tf1/opt/model_opt.h
+@@ -24,6 +24,9 @@
+ 
+ #include "../tf1_config.h"
+ #include "../tf1_paket.h"
++#if CMX_CHECKPOINT
++#include "../../checkpoint.h"
++#endif
+ 
+ #include "../tf1_config.h"
+ 
+@@ -100,6 +103,10 @@ struct TransformerOpt {
+   // next read row)
+   const float* fw_probs() const;
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   std::unique_ptr<TransformerOptImpl> impl;
+ };
+diff --git a/src/tf1/tf1_engine.cpp b/src/tf1/tf1_engine.cpp
+index 00ae038..50ea002 100644
+--- a/src/tf1/tf1_engine.cpp
++++ b/src/tf1/tf1_engine.cpp
+@@ -782,5 +782,61 @@ void Tf1Engine::ReportLoss() const {
+   fflush(stdout);
+ }
+ 
++#if CMX_CHECKPOINT
++bool Tf1Engine::CheckpointSave(ckpt::Writer* w) const {
++  if (!w->WriteTag(ckpt::TAG_TF1)) return false;
++  const auto* p = impl_;
++  if (!w->WritePod(p->probs_v) || !w->WritePod(p->tf_out_v) || !w->WritePod(p->half_v) ||
++      !w->WritePod(p->ppmd_v) || !w->WritePod(p->ppmd_prev_gueltig) ||
++      !w->WritePod(p->ppmd_erster_schritt) || !w->WritePod(p->window) ||
++      !w->WritePod(p->sep_len) || !w->WritePod(p->article_tokens) ||
++      !w->WritePod(p->doc_begun) || !w->WritePod(p->ta_doc_auf) ||
++      !w->WritePod(p->tokens) || !w->WritePod(p->loss_sum) ||
++      !w->WritePod(p->piece_cuts) || !w->WritePod(p->pre_verworfen_zone) ||
++      !w->WritePod(p->pk_prev1) || !w->WritePod(p->pk_prev2) || !w->WritePod(p->pk_fed) ||
++      !w->WritePod(p->doc_rows) || !w->WritePod(p->max_doc_rows) ||
++      !w->WritePod(p->pk_inserted) || !w->WritePod(p->pk_documents) || !w->WritePod(p->pk_stream_pos) ||
++      !w->WritePod(p->gate_masked) || !w->WritePod(p->alias_rows) || !w->WritePod(p->kopierende_pk) ||
++      !w->WritePod(p->in_redir_run) || !w->WritePod(p->fw_have) || !w->WritePod(p->fw_live) ||
++      !w->WritePod(p->probs_from_tf) || !w->WritePod(p->fw_n_upd) || !w->WritePod(p->fw_n_live) ||
++      !w->WritePod(p->fw_row_v) || !w->WritePod(p->fw_half_v) ||
++      !w->WritePod(p->m_hot) || !w->WritePod(p->m_class) || !w->WritePod(p->m_raw) ||
++      !w->WritePod(p->m_have) || !w->WritePod(p->m_prev_hot) || !w->WritePod(p->m_positions) ||
++      !w->WritePod(p->m_sentinel) || !w->WritePod(p->m_missing) || !w->WritePod(p->m_hits) ||
++      !w->WritePod(p->m_hit_base) || !w->WritePod(p->m_class_hist)) return false;
++  if (p->opt && !p->opt->CheckpointSave(w)) return false;
++  if (p->z3 && !p->z3->CheckpointSave(w)) return false;
++  if (p->prompt && !p->prompt->CheckpointSave(w)) return false;
++  if (p->gate && !p->gate->CheckpointSave(w)) return false;
++  return true;
++}
++bool Tf1Engine::CheckpointLoad(ckpt::Reader* r) {
++  if (!r->ExpectTag(ckpt::TAG_TF1)) return false;
++  auto* p = impl_;
++  if (!r->ReadPod(&p->probs_v) || !r->ReadPod(&p->tf_out_v) || !r->ReadPod(&p->half_v) ||
++      !r->ReadPod(&p->ppmd_v) || !r->ReadPod(&p->ppmd_prev_gueltig) ||
++      !r->ReadPod(&p->ppmd_erster_schritt) || !r->ReadPod(&p->window) ||
++      !r->ReadPod(&p->sep_len) || !r->ReadPod(&p->article_tokens) ||
++      !r->ReadPod(&p->doc_begun) || !r->ReadPod(&p->ta_doc_auf) ||
++      !r->ReadPod(&p->tokens) || !r->ReadPod(&p->loss_sum) ||
++      !r->ReadPod(&p->piece_cuts) || !r->ReadPod(&p->pre_verworfen_zone) ||
++      !r->ReadPod(&p->pk_prev1) || !r->ReadPod(&p->pk_prev2) || !r->ReadPod(&p->pk_fed) ||
++      !r->ReadPod(&p->doc_rows) || !r->ReadPod(&p->max_doc_rows) ||
++      !r->ReadPod(&p->pk_inserted) || !r->ReadPod(&p->pk_documents) || !r->ReadPod(&p->pk_stream_pos) ||
++      !r->ReadPod(&p->gate_masked) || !r->ReadPod(&p->alias_rows) || !r->ReadPod(&p->kopierende_pk) ||
++      !r->ReadPod(&p->in_redir_run) || !r->ReadPod(&p->fw_have) || !r->ReadPod(&p->fw_live) ||
++      !r->ReadPod(&p->probs_from_tf) || !r->ReadPod(&p->fw_n_upd) || !r->ReadPod(&p->fw_n_live) ||
++      !r->ReadPod(&p->fw_row_v) || !r->ReadPod(&p->fw_half_v) ||
++      !r->ReadPod(&p->m_hot) || !r->ReadPod(&p->m_class) || !r->ReadPod(&p->m_raw) ||
++      !r->ReadPod(&p->m_have) || !r->ReadPod(&p->m_prev_hot) || !r->ReadPod(&p->m_positions) ||
++      !r->ReadPod(&p->m_sentinel) || !r->ReadPod(&p->m_missing) || !r->ReadPod(&p->m_hits) ||
++      !r->ReadPod(&p->m_hit_base) || !r->ReadPod(&p->m_class_hist)) return false;
++  if (p->opt && !p->opt->CheckpointLoad(r)) return false;
++  if (p->z3 && !p->z3->CheckpointLoad(r)) return false;
++  if (p->prompt && !p->prompt->CheckpointLoad(r)) return false;
++  if (p->gate && !p->gate->CheckpointLoad(r)) return false;
++  return true;
++}
++#endif
+ }  // namespace transformer
+ 
+diff --git a/src/tf1/tf1_engine.h b/src/tf1/tf1_engine.h
+index 7f91b2c..581bc8a 100644
+--- a/src/tf1/tf1_engine.h
++++ b/src/tf1/tf1_engine.h
+@@ -25,6 +25,9 @@
+ #include <string>
+ #include <valarray>
+ #include <vector>
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ namespace transformer {
+ 
+@@ -110,6 +113,10 @@ class Tf1Engine {
+   // the slot is neutral or off for the next stream token: no target
+   void FwNeutral();
+ 
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+  private:
+   struct Impl;
+   Impl* impl_;
+diff --git a/src/tf1/tf1_gate.cpp b/src/tf1/tf1_gate.cpp
+index 17eae4b..e8e159a 100644
+--- a/src/tf1/tf1_gate.cpp
++++ b/src/tf1/tf1_gate.cpp
+@@ -215,5 +215,21 @@ void CoderGate::SetArms(const bool* arms, int cmtidx_form) {
+ void CoderGate::Report() const {
+ }
+ 
++#if CMX_CHECKPOINT
++bool CoderGate::CheckpointSave(ckpt::Writer* w) const {
++  return w->WritePod(arm_) && w->WritePod(cmtidx_form_) && w->WritePod(st_state_) &&
++         w->WritePod(zone_) && w->WritePod(r_anker_.buf) && w->WritePod(g1_pure_) &&
++         w->WritePod(g1_dig_) && w->WritePod(mf_auf_) && w->WritePod(mf_raus_) &&
++         w->WritePod(mf_tab_) && w->WritePod(mb_nach_) && w->WritePod(st_) &&
++         w->WriteVec(dbuf_);
++}
++bool CoderGate::CheckpointLoad(ckpt::Reader* r) {
++  return r->ReadPod(&arm_) && r->ReadPod(&cmtidx_form_) && r->ReadPod(&st_state_) &&
++         r->ReadPod(&zone_) && r->ReadPod(&r_anker_.buf) && r->ReadPod(&g1_pure_) &&
++         r->ReadPod(&g1_dig_) && r->ReadPod(&mf_auf_) && r->ReadPod(&mf_raus_) &&
++         r->ReadPod(&mf_tab_) && r->ReadPod(&mb_nach_) && r->ReadPod(&st_) &&
++         r->ReadVec(&dbuf_);
++}
++#endif
+ }  // namespace tf_gate
+ 
+diff --git a/src/tf1/tf1_gate.h b/src/tf1/tf1_gate.h
+index 7906092..e0ce393 100644
+--- a/src/tf1/tf1_gate.h
++++ b/src/tf1/tf1_gate.h
+@@ -12,6 +12,9 @@
+ 
+ #include <string>
+ #include <vector>
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include "../transformer_gate_ctx.h"   // the mixer-context state
+ 
+@@ -114,6 +117,12 @@ class CoderGate {
+ 
+   void SetZone(int z);
+   void G1Observe(unsigned char token);
++#if CMX_CHECKPOINT
++ public:
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++ private:
++#endif
+ 
+   Params p_;
+   bool arm_[kZoneCount];
+diff --git a/src/tf1/tf1_prompt.cpp b/src/tf1/tf1_prompt.cpp
+index 5a0f1f0..742a8fd 100644
+--- a/src/tf1/tf1_prompt.cpp
++++ b/src/tf1/tf1_prompt.cpp
+@@ -677,5 +677,29 @@ bool CoderPrompt::TakePost(const unsigned char** toks, int* n) {
+ void CoderPrompt::Report() const {
+ }
+ 
++#if CMX_CHECKPOINT
++bool CoderPrompt::CheckpointSave(ckpt::Writer* w) const {
++  const char* pod_s = reinterpret_cast<const char*>(&pos_);
++  size_t pod_n = offsetof(CoderPrompt, title_) - offsetof(CoderPrompt, pos_);
++  return w->WriteRaw(pod_s, pod_n) &&
++         w->WriteVec(title_) && w->WriteVec(pre_) && w->WriteVec(post_) &&
++         w->WritePod(have_pre_) && w->WritePod(have_post_) && w->WritePod(prior_next_) &&
++         w->WritePod(fed_) && w->WritePod(piece_rest_) && w->WritePod(a2_count_) &&
++         w->WritePod(tail_) && w->WritePod(no_prompt_) && w->WritePod(redir_now_) &&
++         w->WritePod(redir_last_) && w->WritePod(rd_open_) && w->WritePod(rd_take_) &&
++         w->WriteVec(doc_) && w->WritePod(st_);
++}
++bool CoderPrompt::CheckpointLoad(ckpt::Reader* r) {
++  char* pod_s = reinterpret_cast<char*>(&pos_);
++  size_t pod_n = offsetof(CoderPrompt, title_) - offsetof(CoderPrompt, pos_);
++  return r->ReadRaw(pod_s, pod_n) &&
++         r->ReadVec(&title_) && r->ReadVec(&pre_) && r->ReadVec(&post_) &&
++         r->ReadPod(&have_pre_) && r->ReadPod(&have_post_) && r->ReadPod(&prior_next_) &&
++         r->ReadPod(&fed_) && r->ReadPod(&piece_rest_) && r->ReadPod(&a2_count_) &&
++         r->ReadPod(&tail_) && r->ReadPod(&no_prompt_) && r->ReadPod(&redir_now_) &&
++         r->ReadPod(&redir_last_) && r->ReadPod(&rd_open_) && r->ReadPod(&rd_take_) &&
++         r->ReadVec(&doc_) && r->ReadPod(&st_);
++}
++#endif
+ }  // namespace tf_prompt
+ 
+diff --git a/src/tf1/tf1_prompt.h b/src/tf1/tf1_prompt.h
+index d759a02..6a34260 100644
+--- a/src/tf1/tf1_prompt.h
++++ b/src/tf1/tf1_prompt.h
+@@ -8,6 +8,9 @@
+ 
+ #include <string>
+ #include <vector>
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include "tf1_engine.h"     // separator sequence (SeparatorIndices/-Length)
+ #include "tf1_prior0.h"
+@@ -179,6 +182,10 @@ class CoderPrompt {
+   void Finish();                 // close the last article
+   void Report() const;
+   const Stats& GetStats() const { return st_; }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+ 
+  private:
+   Params p_;
+diff --git a/src/tf1/tf1_z3.cpp b/src/tf1/tf1_z3.cpp
+index 62e9012..7ee5f00 100644
+--- a/src/tf1/tf1_z3.cpp
++++ b/src/tf1/tf1_z3.cpp
+@@ -751,5 +751,88 @@ bool CoderZ3::TakePrefix(const unsigned char** toks, int* n) {
+ void CoderZ3::Report() const {
+ }
+ 
++#if CMX_CHECKPOINT
++bool MentionIndex::CheckpointSave(ckpt::Writer* w) const {
++  uint64_t n = n_, cap = cap_;
++  if (!w->WritePod(n) || !w->WritePod(cap)) return false;
++  if (cap > 0 && entries_) {
++    if (!w->WriteRaw(entries_, cap * sizeof(uint64_t))) return false;
++  }
++  uint8_t has_head = (head_ != nullptr) ? 1 : 0;
++  if (!w->WritePod(has_head)) return false;
++  if (has_head && !w->WriteRaw(head_, kBuckets * sizeof(uint32_t))) return false;
++  return true;
++}
++bool MentionIndex::CheckpointLoad(ckpt::Reader* r) {
++  uint64_t n = 0, cap = 0;
++  if (!r->ReadPod(&n) || !r->ReadPod(&cap)) return false;
++  if (cap > cap_) Grow(cap);
++  n_ = n;
++  if (cap > 0 && entries_) {
++    if (!r->ReadRaw(entries_, cap * sizeof(uint64_t))) return false;
++  }
++  uint8_t has_head = 0;
++  if (!r->ReadPod(&has_head)) return false;
++  if (has_head && head_) {
++    if (!r->ReadRaw(head_, kBuckets * sizeof(uint32_t))) return false;
++  }
++  return true;
++}
++bool CoderZ3::CheckpointSave(ckpt::Writer* w) {
++  if (wused_ > 0 && file_) {
++    fwrite(wbuf_, 1, static_cast<size_t>(wused_), file_);
++    written_ += wused_;
++    wused_ = 0;
++  }
++  if (file_) fflush(file_);
++  if (!w->WritePod(pos_) || !w->WritePod(written_) || !w->WritePod(tail_) ||
++      !w->WritePod(article_start_) || !w->WritePod(in_title_) || !w->WritePod(have_prefix_) ||
++      !w->WriteVec(prefix_) || !w->WriteVec(cand_) || !w->WriteVec(ment_) ||
++      !w->WriteVec(s_ab_) || !w->WriteVec(s_tl_) || !w->WritePod(s_lauf_ab_) ||
++      !w->WritePod(s_lauf_tl_) || !w->WriteVec(s_zi_) || !w->WritePod(s_lauf_zi_) ||
++      !w->WritePod(q_seite_) || !index_.CheckpointSave(w)) return false;
++  uint64_t fsz = static_cast<uint64_t>(written_);
++  if (!w->WritePod(fsz)) return false;
++  if (fsz > 0 && file_) {
++    unsigned char buf[65536];
++    if (fseeko(file_, 0, SEEK_SET) != 0) return false;
++    uint64_t rem = fsz;
++    while (rem > 0) {
++      size_t want = rem < sizeof(buf) ? static_cast<size_t>(rem) : sizeof(buf);
++      if (fread(buf, 1, want, file_) != want) return false;
++      if (!w->WriteRaw(buf, want)) return false;
++      rem -= want;
++    }
++    fseeko(file_, 0, SEEK_END);
++  }
++  return true;
++}
++bool CoderZ3::CheckpointLoad(ckpt::Reader* r) {
++  wused_ = 0;
++  if (!r->ReadPod(&pos_) || !r->ReadPod(&written_) || !r->ReadPod(&tail_) ||
++      !r->ReadPod(&article_start_) || !r->ReadPod(&in_title_) || !r->ReadPod(&have_prefix_) ||
++      !r->ReadVec(&prefix_) || !r->ReadVec(&cand_) || !r->ReadVec(&ment_) ||
++      !r->ReadVec(&s_ab_) || !r->ReadVec(&s_tl_) || !r->ReadPod(&s_lauf_ab_) ||
++      !r->ReadPod(&s_lauf_tl_) || !r->ReadVec(&s_zi_) || !r->ReadPod(&s_lauf_zi_) ||
++      !r->ReadPod(&q_seite_) || !index_.CheckpointLoad(r)) return false;
++  uint64_t fsz = 0;
++  if (!r->ReadPod(&fsz)) return false;
++  if (file_) {
++    fflush(file_);
++    if (ftruncate(fileno(file_), 0) != 0) return false;
++    fseeko(file_, 0, SEEK_SET);
++    unsigned char buf[65536];
++    uint64_t rem = fsz;
++    while (rem > 0) {
++      size_t want = rem < sizeof(buf) ? static_cast<size_t>(rem) : sizeof(buf);
++      if (!r->ReadRaw(buf, want)) return false;
++      if (fwrite(buf, 1, want, file_) != want) return false;
++      rem -= want;
++    }
++    fflush(file_);
++  }
++  return true;
++}
++#endif
+ }  // namespace tf_z3
+ 
+diff --git a/src/tf1/tf1_z3.h b/src/tf1/tf1_z3.h
+index 2f0ae1b..8d2a20e 100644
+--- a/src/tf1/tf1_z3.h
++++ b/src/tf1/tf1_z3.h
+@@ -7,6 +7,9 @@
+ #include <stdio.h>
+ 
+ #include <vector>
++#if CMX_CHECKPOINT
++#include "../checkpoint.h"
++#endif
+ 
+ #include "tf1_engine.h"   // separator sequence (SeparatorIndices/-Length)
+ #include "tf1_prior0.h"   // the stamped prior0 table
+@@ -122,6 +125,12 @@ class MentionIndex {
+   size_t n_ = 0;               // entries in use
+   size_t cap_ = 0;             // capacity of entries_
+   void Grow(size_t cap);
++#if CMX_CHECKPOINT
++ public:
++  bool CheckpointSave(ckpt::Writer* w) const;
++  bool CheckpointLoad(ckpt::Reader* r);
++ private:
++#endif
+ };
+ 
+ uint64_t KeyHash(const unsigned char* seq, int len);
+@@ -307,6 +316,10 @@ class CoderZ3 {
+   void AddFed(unsigned long long n) { fed_ += n; }
+   void Report() const;
+   void PageEnd(bool redirect);
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w);
++  bool CheckpointLoad(ckpt::Reader* r);
++#endif
+ 
+  private:
+   Params p_;
+diff --git a/src/word_label.cpp b/src/word_label.cpp
+index 9610db4..f9f9294 100644
+--- a/src/word_label.cpp
++++ b/src/word_label.cpp
+@@ -306,4 +306,28 @@ void Perceive(State* s, int bit) {
+   ByteDone(s, byte);
+ }
+ 
++#if CMX_CHECKPOINT
++bool CheckpointSave(ckpt::Writer* w, const State* s) {
++  uint8_t has = (s != nullptr) ? 1 : 0;
++  if (!w->WritePod(has)) return false;
++  if (!has) return true;
++  const char* scalar_start = reinterpret_cast<const char*>(&s->nodeix);
++  size_t scalar_bytes = sizeof(State) - offsetof(State, nodeix);
++  return w->WriteRaw(scalar_start, scalar_bytes) &&
++         w->WriteRaw(s->nd, sizeof(float) * kNodeCount * kD) &&
++         w->WriteRaw(s->nb, sizeof(float) * kNodeCount) &&
++         w->WriteRaw(s->e1, sizeof(float) * kVMax * kD);
++}
++bool CheckpointLoad(ckpt::Reader* r, State* s) {
++  uint8_t has = 0;
++  if (!r->ReadPod(&has)) return false;
++  if (!has || !s) return true;
++  char* scalar_start = reinterpret_cast<char*>(&s->nodeix);
++  size_t scalar_bytes = sizeof(State) - offsetof(State, nodeix);
++  return r->ReadRaw(scalar_start, scalar_bytes) &&
++         r->ReadRaw(s->nd, sizeof(float) * kNodeCount * kD) &&
++         r->ReadRaw(s->nb, sizeof(float) * kNodeCount) &&
++         r->ReadRaw(s->e1, sizeof(float) * kVMax * kD);
++}
++#endif
+ }  // namespace word_label
+diff --git a/src/word_label.h b/src/word_label.h
+index 219e7c1..669bb33 100644
+--- a/src/word_label.h
++++ b/src/word_label.h
+@@ -65,6 +65,9 @@
+ #ifndef WORD_LABEL_H_
+ #define WORD_LABEL_H_
+ 
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
+ namespace word_label {
+ 
+ // Number of embedding rows.  Must cover every rank our encoder can assign,
+@@ -95,6 +98,10 @@ float Forward(State* s);
+ // bit (and, via ObserveKnownBit, for every structurally determined one).
+ void Perceive(State* s, int bit);
+ 
++#if CMX_CHECKPOINT
++bool CheckpointSave(ckpt::Writer* w, const State* s);
++bool CheckpointLoad(ckpt::Reader* r, State* s);
++#endif
+ }  // namespace word_label
+ 
+ #endif

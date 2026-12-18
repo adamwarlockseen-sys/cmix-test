@@ -1,0 +1,420 @@
+name: Phase 3 Bit-Identity Gate (35 MB)
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      prefix_bytes:
+        description: "coder_stream.bin prefix size in bytes (default 35000000)"
+        required: true
+        default: "35000000"
+
+concurrency:
+  group: phase3-bit-identity-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  HF_REPO: Utkarsh-X/cmix-ckpt-handoff
+  HF_HOME: /mnt/work/hf_home
+  HF_HUB_ENABLE_HF_TRANSFER: "1"
+  HF_TRANSFER_CONCURRENCY: "4"
+
+jobs:
+  prepare_and_build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      inputs_prefix: ${{ steps.prep.outputs.inputs_prefix }}
+      input_sha256: ${{ steps.prep.outputs.input_sha256 }}
+      input_name: ${{ steps.prep.outputs.input_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare /mnt/work and install dependencies
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 binutils gcc gawk time unzip curl python3 python3-pip libzstd-dev zstd
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+
+      - name: Build cmix_ckpt and prepare 35 MB coder_stream
+        id: prep
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          PREFIX_BYTES: ${{ inputs.prefix_bytes }}
+        run: |
+          set -euo pipefail
+          mkdir -p /mnt/work/src /mnt/work/prep
+          curl --fail --show-error --retry 3 -L https://marwoelk.de/cmix-neif-2.0/cmix-neif-2.0.tar.gz -o /mnt/work/cmix-neif-2.0.tar.gz
+          echo "62da32b97f9909ce5f2d4988a84e1b9cfbff4c9947538cbc6659a2915b024874  /mnt/work/cmix-neif-2.0.tar.gz" | sha256sum -c -
+
+          tar -xzf /mnt/work/cmix-neif-2.0.tar.gz -C /mnt/work/src --strip-components=1
+          cd /mnt/work/src
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
+
+          DEFS="-DBITLSTM_PERIODIC_RESET=0 -DBITLSTM_RESET_ON_SLOT_SWITCH=1 -DPROD_FWK=12"
+          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$DEFS" CMX_CHECKPOINT=0 cmix
+          sha256sum cmix
+          make clean
+          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$DEFS" CMX_CHECKPOINT=1 cmix
+          cp -f cmix /mnt/work/prep/cmix_ckpt
+          cp -f weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5 /mnt/work/prep/
+          sha256sum /mnt/work/prep/cmix_ckpt
+
+          INPUT_NAME="coder_stream_${PREFIX_BYTES}.bin"
+          INPUT_PATH="/mnt/work/prep/${INPUT_NAME}"
+
+          python3 - <<PY
+          import os
+          from huggingface_hub import HfApi, hf_hub_download
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo = os.environ["HF_REPO"]
+          cache_path = f"phase3/cache/{os.environ['INPUT_NAME']}"
+          try:
+              dl = hf_hub_download(repo_id=repo, repo_type="dataset", filename=cache_path, token=os.environ["HF_TOKEN"])
+              os.replace(dl, "${INPUT_PATH}")
+              print("Downloaded cached", cache_path)
+          except Exception as e:
+              print("Cache miss for", cache_path, ":", e)
+          PY
+
+          if [ ! -f "$INPUT_PATH" ]; then
+            echo "Generating canonical coder_stream.bin from enwik9..."
+            rm -rf /mnt/work/src_prep && mkdir -p /mnt/work/src_prep /mnt/work/enwik9 /mnt/work/enwik9_run
+            tar -xzf /mnt/work/cmix-neif-2.0.tar.gz -C /mnt/work/src_prep --strip-components=1
+            cd /mnt/work/src_prep
+            patch -p1 < "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
+            patch -p1 < "$GITHUB_WORKSPACE/patches/prod_screen_diag.patch"
+            rm -rf pgo_data
+            export PROD_BITLSTM_DEFINES="-DPROD_SCREEN_DIAG=1"
+            bash ./build_and_construct_comp.sh
+
+            curl --fail --show-error --retry 3 -L https://mattmahoney.net/dc/enwik9.zip -o /mnt/work/enwik9.zip
+            unzip -q -o /mnt/work/enwik9.zip enwik9 -d /mnt/work/enwik9
+            rm -f /mnt/work/enwik9.zip
+            test "$(stat -c%s /mnt/work/enwik9/enwik9)" -eq 1000000000
+            cd /mnt/work/enwik9_run
+            CMX_DUMP_CODER_STREAM=/mnt/work/coder_stream.bin /mnt/work/src_prep/run/cmix -e /mnt/work/enwik9/enwik9 /mnt/work/enwik9_run/dummy.out
+            echo "c35d3073eeba70f22a2e08a50202b53eb95466e3e9f1f2702f6f9b3f96fd8718  /mnt/work/coder_stream.bin" | sha256sum -c -
+            head -c "$PREFIX_BYTES" /mnt/work/coder_stream.bin > "$INPUT_PATH"
+          fi
+
+          test "$(stat -c%s "$INPUT_PATH")" -eq "$PREFIX_BYTES"
+          INPUT_SHA=$(sha256sum "$INPUT_PATH" | awk '{print $1}')
+          INPUTS_PREFIX="phase3/run_${{ github.run_id }}/inputs"
+
+          python3 - <<PY
+          import os
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo = os.environ["HF_REPO"]
+          prefix = "${INPUTS_PREFIX}"
+          api.upload_file(path_or_fileobj="/mnt/work/prep/cmix_ckpt", path_in_repo=f"{prefix}/cmix_ckpt", repo_id=repo, repo_type="dataset")
+          api.upload_file(path_or_fileobj="/mnt/work/prep/weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5", path_in_repo=f"{prefix}/weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5", repo_id=repo, repo_type="dataset")
+          api.upload_file(path_or_fileobj="${INPUT_PATH}", path_in_repo=f"{prefix}/${INPUT_NAME}", repo_id=repo, repo_type="dataset")
+          api.upload_file(path_or_fileobj="${INPUT_PATH}", path_in_repo=f"phase3/cache/${INPUT_NAME}", repo_id=repo, repo_type="dataset")
+          PY
+
+          {
+            echo "inputs_prefix=${INPUTS_PREFIX}"
+            echo "input_sha256=${INPUT_SHA}"
+            echo "input_name=${INPUT_NAME}"
+          } >> "$GITHUB_OUTPUT"
+
+  encode_unint:
+    needs: prepare_and_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Run uninterrupted encode
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_unint" \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  encode_1hop_a:
+    needs: prepare_and_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Encode 0 -> 20 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_1hop_a" \
+            --ckpt-at 20000000 \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  encode_1hop_b:
+    needs: [prepare_and_build, encode_1hop_a]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Resume encode 20 -> 35 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --resume-prefix "phase3/run_${{ github.run_id }}/enc_1hop_a" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_1hop_b" \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  encode_3hop_a:
+    needs: prepare_and_build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Encode 0 -> 20 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_3hop_a" \
+            --ckpt-at 20000000 \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  encode_3hop_b:
+    needs: [prepare_and_build, encode_3hop_a]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Encode 20 -> 26 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --resume-prefix "phase3/run_${{ github.run_id }}/enc_3hop_a" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_3hop_b" \
+            --ckpt-at 26000000 \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  encode_3hop_c:
+    needs: [prepare_and_build, encode_3hop_b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Encode 26 -> 32 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --resume-prefix "phase3/run_${{ github.run_id }}/enc_3hop_b" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_3hop_c" \
+            --ckpt-at 32000000 \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  encode_3hop_d:
+    needs: [prepare_and_build, encode_3hop_c]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Encode 32 -> 35 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode encode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --resume-prefix "phase3/run_${{ github.run_id }}/enc_3hop_c" \
+            --out-prefix "phase3/run_${{ github.run_id }}/enc_3hop_d" \
+            --input-name "${{ needs.prepare_and_build.outputs.input_name }}" \
+            --output-name "ar.cmix"
+
+  decode_unint:
+    needs: [prepare_and_build, encode_1hop_b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Uninterrupted decode
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode decode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --input-repo-path "phase3/run_${{ github.run_id }}/enc_1hop_b/ar.cmix" \
+            --out-prefix "phase3/run_${{ github.run_id }}/dec_unint" \
+            --input-repo-path "phase3/run_${{ github.run_id }}/enc_1hop_b/ar.cmix" \
+            --input-name "ar.cmix" \
+            --output-name "dec.bin"
+
+  decode_2hop_a:
+    needs: [prepare_and_build, encode_1hop_b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Decode 0 -> 15 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode decode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --out-prefix "phase3/run_${{ github.run_id }}/dec_2hop_a" \
+            --ckpt-at 15000000 \
+            --input-repo-path "phase3/run_${{ github.run_id }}/enc_1hop_b/ar.cmix" \
+            --input-name "ar.cmix" \
+            --output-name "dec.bin"
+
+  decode_2hop_b:
+    needs: [prepare_and_build, decode_2hop_a]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Decode 15 -> 28 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode decode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --resume-prefix "phase3/run_${{ github.run_id }}/dec_2hop_a" \
+            --out-prefix "phase3/run_${{ github.run_id }}/dec_2hop_b" \
+            --ckpt-at 28000000 \
+            --input-repo-path "phase3/run_${{ github.run_id }}/enc_1hop_b/ar.cmix" \
+            --input-name "ar.cmix" \
+            --output-name "dec.bin"
+
+  decode_2hop_c:
+    needs: [prepare_and_build, decode_2hop_b]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work & deps
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq && sudo apt-get install -y -qq time zstd python3-pip
+          pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
+      - name: Decode 28 -> 35 MB
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 scripts/run_hop.py \
+            --mode decode --hf-repo "$HF_REPO" \
+            --inputs-prefix "${{ needs.prepare_and_build.outputs.inputs_prefix }}" \
+            --resume-prefix "phase3/run_${{ github.run_id }}/dec_2hop_b" \
+            --out-prefix "phase3/run_${{ github.run_id }}/dec_2hop_c" \
+            --input-repo-path "phase3/run_${{ github.run_id }}/enc_1hop_b/ar.cmix" \
+            --input-name "ar.cmix" \
+            --output-name "dec.bin"
+
+  verify_phase3_gate:
+    needs: [prepare_and_build, encode_unint, encode_1hop_b, encode_3hop_d, decode_unint, decode_2hop_c]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install huggingface_hub
+        run: pip3 install --break-system-packages --quiet huggingface_hub
+      - name: Assert bit-identity across all Phase 3 gates
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          INPUT_SHA: ${{ needs.prepare_and_build.outputs.input_sha256 }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from huggingface_hub import hf_hub_download
+
+          repo = os.environ["HF_REPO"]
+          run_id = "${{ github.run_id }}"
+          jobs = ["enc_unint", "enc_1hop_a", "enc_1hop_b", "enc_3hop_a", "enc_3hop_b", "enc_3hop_c", "enc_3hop_d", "dec_unint", "dec_2hop_a", "dec_2hop_b", "dec_2hop_c"]
+          summaries = {}
+          for j in jobs:
+              p = hf_hub_download(repo_id=repo, repo_type="dataset", filename=f"phase3/run_{run_id}/{j}/hop_summary.json")
+              summaries[j] = json.loads(open(p).read())
+              tel = summaries[j]["telemetry"]
+              print(f"{j:12s} out={summaries[j]['output_bytes']} sha={summaries[j]['output_sha256']} wall={tel['wall_s']}s rss={tel['peak_rss_kib']}KiB swap={tel['peak_swap_kib']}KiB")
+              assert tel["peak_swap_kib"] == 0, f"Swap non-zero in {j}"
+
+          assert summaries["enc_unint"]["output_sha256"] == summaries["enc_1hop_b"]["output_sha256"], "1-hop encode mismatch"
+          assert summaries["enc_unint"]["output_sha256"] == summaries["enc_3hop_d"]["output_sha256"], "3-hop encode mismatch"
+          assert summaries["dec_unint"]["output_sha256"] == os.environ["INPUT_SHA"], "uninterrupted decode mismatch"
+          assert summaries["dec_2hop_c"]["output_sha256"] == os.environ["INPUT_SHA"], "2-hop decode mismatch"
+          print("PHASE 3 BIT-IDENTITY GATE: ALL PASS")
+          PY

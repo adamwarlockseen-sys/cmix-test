@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 binutils gcc gawk time unzip curl python3 python3-pip libzstd-dev zstd
+          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 binutils gcc gawk time unzip curl python3 python3-pip libzstd-dev zstd gdb
           pip3 install --break-system-packages --quiet huggingface_hub hf_transfer
 
       - name: Build cmix_ckpt and prepare 35 MB coder_stream
@@ -65,6 +65,16 @@ jobs:
           cp -f cmix /mnt/work/prep/cmix_ckpt
           cp -f weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5 /mnt/work/prep/
           sha256sum /mnt/work/prep/cmix_ckpt
+
+          echo "=== 10 KB smoke check on runner ==="
+          mkdir -p /mnt/work/smoke_test
+          cp -f /mnt/work/prep/cmix_ckpt /mnt/work/prep/weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5 /mnt/work/smoke_test/
+          head -c 10000 README.md > /mnt/work/smoke_test/in.dat
+          (cd /mnt/work/smoke_test && ./cmix_ckpt -c in.dat out.cmix) || {
+            echo "=== GDB BACKTRACE ==="
+            (cd /mnt/work/smoke_test && gdb -batch -ex "run -c in.dat out.cmix" -ex "bt" -ex "info registers" ./cmix_ckpt) || true
+            exit 1
+          }
 
           export INPUT_NAME="coder_stream_${PREFIX_BYTES}.bin"
           export INPUT_PATH="/mnt/work/prep/${INPUT_NAME}"

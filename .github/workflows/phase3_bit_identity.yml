@@ -372,8 +372,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - name: Install huggingface_hub
-        run: pip3 install --break-system-packages --quiet huggingface_hub
+      - name: Install huggingface_hub and prepare /mnt/work
+        run: |
+          sudo mkdir -p /mnt/work && sudo chown -R runner:runner /mnt/work
+          pip3 install --break-system-packages --quiet huggingface_hub
       - name: Assert bit-identity across all Phase 3 gates
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}

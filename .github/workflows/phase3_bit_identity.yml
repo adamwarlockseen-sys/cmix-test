@@ -77,7 +77,7 @@ jobs:
           cache_path = f"phase3/cache/{os.environ['INPUT_NAME']}"
           try:
               dl = hf_hub_download(repo_id=repo, repo_type="dataset", filename=cache_path, token=os.environ["HF_TOKEN"])
-              os.replace(dl, "${INPUT_PATH}")
+              import shutil; os.makedirs(os.path.dirname(os.environ["INPUT_PATH"]), exist_ok=True); shutil.copyfile(dl, os.environ["INPUT_PATH"])
               print("Downloaded cached", cache_path)
           except Exception as e:
               print("Cache miss for", cache_path, ":", e)
@@ -101,6 +101,7 @@ jobs:
             cd /mnt/work/enwik9_run
             CMX_DUMP_CODER_STREAM=/mnt/work/coder_stream.bin /mnt/work/src_prep/run/cmix -e /mnt/work/enwik9/enwik9 /mnt/work/enwik9_run/dummy.out
             echo "c35d3073eeba70f22a2e08a50202b53eb95466e3e9f1f2702f6f9b3f96fd8718  /mnt/work/coder_stream.bin" | sha256sum -c -
+            mkdir -p /mnt/work/prep
             head -c "$PREFIX_BYTES" /mnt/work/coder_stream.bin > "$INPUT_PATH"
           fi
 

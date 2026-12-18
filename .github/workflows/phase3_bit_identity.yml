@@ -56,11 +56,12 @@ jobs:
           patch -p1 < "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
           patch -p1 < "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
 
-          DEFS="-DBITLSTM_PERIODIC_RESET=0 -DBITLSTM_RESET_ON_SLOT_SWITCH=1 -DPROD_FWK=12"
-          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$DEFS" CMX_CHECKPOINT=0 cmix
+          DEFS_PROD="-DBITLSTM_PERIODIC_RESET=0 -DBITLSTM_RESET_ON_SLOT_SWITCH=1 -DPROD_FWK=12"
+          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$DEFS_PROD" CMX_CHECKPOINT=0 cmix
           sha256sum cmix
           make clean
-          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$DEFS" CMX_CHECKPOINT=1 cmix
+          DEFS_AUX="-DBITLSTM_PERIODIC_RESET=0 -DBITLSTM_RESET_ON_SLOT_SWITCH=1 -DPROD_FWK=12 -DAUX_BUILD=1"
+          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$DEFS_AUX" CMX_CHECKPOINT=1 cmix
           cp -f cmix /mnt/work/prep/cmix_ckpt
           cp -f weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5 /mnt/work/prep/
           sha256sum /mnt/work/prep/cmix_ckpt

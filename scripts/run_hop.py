@@ -95,11 +95,15 @@ def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path
         gdb_cmd = ["gdb", "-batch", "-ex", f"run {' '.join(cmd[1:])}", "-ex", "bt", str(cmd[0])]
         subprocess.run(gdb_cmd, cwd=str(cwd), env=env, check=False)
         raise SystemExit(f"Command failed with exit code {ret}: {' '.join(cmd)}")
+    ubt = time_out.read_text() if time_out.exists() else ""
+    for line in ubt.splitlines():
+        if "Maximum resident set size (kbytes):" in line:
+            peak_rss_kib = max(peak_rss_kib, int(line.split(":")[-1].strip()))
     return {
         "wall_s": round(wall_s, 3),
         "peak_rss_kib": peak_rss_kib,
         "peak_swap_kib": peak_swap_kib,
-        "usr_bin_time": time_out.read_text() if time_out.exists() else "",
+        "usr_bin_time": ubt,
     }
 
 
@@ -143,10 +147,12 @@ def main():
     hf_download(api, args.hf_repo, in_repo_path, in_path)
 
     env = os.environ.copy()
+    partial_name = f"{args.output_name}.cmix.temp" if args.mode == "decode" else args.output_name
+    partial_path = work / partial_name
     if args.resume_prefix:
         hf_download(api, args.hf_repo, f"{args.resume_prefix}/checkpoint.bin.zst", ckpt_in / "checkpoint.bin.zst")
         hf_download(api, args.hf_repo, f"{args.resume_prefix}/checkpoint_manifest.json", ckpt_in / "checkpoint_manifest.json")
-        hf_download(api, args.hf_repo, f"{args.resume_prefix}/{args.output_name}", out_path)
+        hf_download(api, args.hf_repo, f"{args.resume_prefix}/{partial_name}", partial_path)
         env["CMX_CKPT_RESUME_DIR"] = str(ckpt_in)
 
     if args.ckpt_at > 0:
@@ -158,14 +164,16 @@ def main():
     telemetry = run_monitored([str(bin_path), flag, str(in_path), str(out_path)], work, env, log_path)
     subprocess.run(["sync"], check=False)
 
-    out_sha = sha256_file(out_path)
-    out_bytes = out_path.stat().st_size
+    active_out = partial_path if args.ckpt_at > 0 else out_path
+    active_name = partial_name if args.ckpt_at > 0 else args.output_name
+    out_sha = sha256_file(active_out)
+    out_bytes = active_out.stat().st_size
     summary = {
         "mode": args.mode,
         "ckpt_at": args.ckpt_at,
         "resume_prefix": args.resume_prefix,
         "out_prefix": args.out_prefix,
-        "output_name": args.output_name,
+        "output_name": active_name,
         "output_bytes": out_bytes,
         "output_sha256": out_sha,
         "telemetry": telemetry,
@@ -182,7 +190,7 @@ def main():
         hf_upload(api, args.hf_repo, ckpt_file, f"{args.out_prefix}/checkpoint.bin.zst")
         hf_upload(api, args.hf_repo, man_file, f"{args.out_prefix}/checkpoint_manifest.json")
 
-    hf_upload(api, args.hf_repo, out_path, f"{args.out_prefix}/{args.output_name}")
+    hf_upload(api, args.hf_repo, active_out, f"{args.out_prefix}/{active_name}")
     summary_path = work / "hop_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2))
     hf_upload(api, args.hf_repo, summary_path, f"{args.out_prefix}/hop_summary.json")

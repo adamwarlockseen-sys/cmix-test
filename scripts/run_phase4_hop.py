@@ -110,6 +110,9 @@ def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path
         if log_path.exists():
             print(log_path.read_text(errors="replace")[-4000:], flush=True)
         subprocess.run(["ls", "-la", str(cwd)], check=False)
+        if ret < 0 or ret >= 128:
+            gdb_cmd = ["gdb", "-batch", "-ex", f"run {' '.join(cmd[1:])}", "-ex", "bt", "-ex", "info registers", str(cmd[0])]
+            subprocess.run(gdb_cmd, cwd=str(cwd), env=env, check=False)
         raise SystemExit(f"Command failed with exit code {ret}: {' '.join(cmd)}")
     ubt = time_out.read_text() if time_out.exists() else ""
     for line in ubt.splitlines():

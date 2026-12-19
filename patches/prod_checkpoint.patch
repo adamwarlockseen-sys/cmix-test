@@ -2823,16 +2823,16 @@ index 4f9ee4a..dfee7d0 100644
 +  fflush(os);
 +
 +  ckpt::Writer w;
-+  if (!w.Open(ckpt_path, cfg.zstd_level)) return false;
++  if (!w.Open(ckpt_path, cfg.zstd_level)) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: w.Open failed: %s\n", ckpt_path); return false; }
 +  if (!SaveRunnerGlobals(&w, pos, sem_pb) ||
 +      !e.CheckpointSave(&w) ||
-+      !p->CheckpointSave(&w)) return false;
++      !p->CheckpointSave(&w)) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: CheckpointSave failed\n"); return false; }
 +  char raw_sha[65] = {0}, file_sha[65] = {0};
-+  if (!w.Close(raw_sha, file_sha)) return false;
++  if (!w.Close(raw_sha, file_sha)) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: w.Close failed\n"); return false; }
 +
 +  uint64_t ar_bytes = static_cast<uint64_t>(ftello(os));
 +  char ar_sha[65] = {0};
-+  if (!ckpt::Sha256File(output_path, ar_bytes, ar_sha)) return false;
++  if (!ckpt::Sha256File(output_path, ar_bytes, ar_sha)) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: Sha256File(%s, %llu) failed\n", output_path, (unsigned long long)ar_bytes); return false; }
 +
 +  // Non-destructive lookahead on min(10000, input_bytes - pos) bytes
 +  uint64_t lk_n = (input_bytes > pos) ? (input_bytes - pos) : 0;
@@ -2842,11 +2842,11 @@ index 4f9ee4a..dfee7d0 100644
 +  if (lk_n > 0) {
 +    ckpt::g_lookahead_active = true;
 +    ckpt::g_lookahead_sha = &lk_sha;
-+    if (fseeko(is, static_cast<off_t>(pos), SEEK_SET) != 0) return false;
++    if (fseeko(is, static_cast<off_t>(pos), SEEK_SET) != 0) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: fseeko failed\n"); return false; }
 +    int l_sem_pb = sem_pb;
 +    for (uint64_t k = 0; k < lk_n; ++k) {
 +      int ch = fgetc(is);
-+      if (ch == EOF) return false;
++      if (ch == EOF) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: lookahead EOF\n"); return false; }
 +      unsigned char c = static_cast<unsigned char>(ch);
 +      p->SemByteStart(l_sem_pb);
 +      l_sem_pb = c;
@@ -2888,7 +2888,7 @@ index 4f9ee4a..dfee7d0 100644
 +  memcpy(m.checkpoint_sha256, file_sha, 65);
 +  memcpy(m.archive_prefix_sha256, ar_sha, 65);
 +  memcpy(m.expected_next_10k_sha256, lk_hex, 65);
-+  if (!m.WriteJson(man_path)) return false;
++  if (!m.WriteJson(man_path)) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: WriteJson failed: %s\n", man_path); return false; }
 +  fprintf(stderr, "[CMX_CKPT] saved encode checkpoint pos=%llu archive_bytes=%llu lookahead=%llu\n",
 +          pos, static_cast<unsigned long long>(ar_bytes), static_cast<unsigned long long>(lk_n));
 +  fflush(stderr);

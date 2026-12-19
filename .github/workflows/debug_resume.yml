@@ -1,0 +1,63 @@
+name: Debug Phase 4 Encode Resume SIGSEGV
+
+on:
+  workflow_dispatch:
+
+jobs:
+  debug_resume:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      HF_REPO: Utkarsh-X/cmix-ckpt-handoff
+      HF_HOME: /mnt/work/hf_home
+      HF_XET_HIGH_PERFORMANCE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup /mnt/work and build unstripped cmix_ckpt
+        run: |
+          sudo mkdir -p /mnt/work/dbg /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-18 lld-18 llvm-18 libzstd-dev zstd gdb curl python3-pip
+          python3 -m pip install --break-system-packages --quiet huggingface_hub
+          cd /mnt/work/dbg
+          curl -fL --retry 3 https://marwoelk.de/cmix-neif-2.0/cmix-neif-2.0.tar.gz -o cmix-neif-2.0.tar.gz
+          tar -xzf cmix-neif-2.0.tar.gz --strip-components=1
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
+          patch -p1 < "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
+          export PROD_BITLSTM_DEFINES="-DBITLSTM_PERIODIC_RESET=0 -DBITLSTM_RESET_ON_SLOT_SWITCH=1 -DPROD_FWK=12 -g1"
+          make -j4 CC=clang++-18 PROD_BITLSTM_DEFINES="$PROD_BITLSTM_DEFINES" CMX_CHECKPOINT=1 cmix
+          # Build minimal self-extracting wrapper? Actually cmix -e works directly if comp_hints/comp_order/weights are embedded,
+          # OR we can run gdb on unstripped cmix if we pack it with build_and_construct_comp without strip!
+          cp -f cmix run_cmix_unstripped
+      - name: Run gdb on unstripped cmix -e resume
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from huggingface_hub import hf_hub_download
+          os.makedirs("/mnt/work/dbg/ckpt_in", exist_ok=True)
+          for src, dst in [
+              ("phase4/prep/enwik9", "/mnt/work/dbg/enwik9"),
+              ("phase4/enc_run_50531334753/hop_1/checkpoint.bin.zst", "/mnt/work/dbg/ckpt_in/checkpoint.bin.zst"),
+              ("phase4/enc_run_50531334753/hop_1/checkpoint_manifest.json", "/mnt/work/dbg/ckpt_in/checkpoint_manifest.json"),
+              ("phase4/enc_run_50531334753/hop_1/payload.partial", "/mnt/work/dbg/payload.partial"),
+          ]:
+              p = hf_hub_download(repo_id="Utkarsh-X/cmix-ckpt-handoff", repo_type="dataset", filename=src, local_dir="/mnt/work/dbg/_hf", token=os.environ["HF_TOKEN"])
+              os.replace(p, dst)
+          PY
+          cd /mnt/work/dbg
+          # Embed comp_hints, comp_order, weights, header.dat onto unstripped cmix!
+          make -j4 CC=clang++-18 cmix_aux
+          ./cmix_aux -c dictionary/english.hints comp_hints
+          ./cmix_aux -c src/readalike_prepr/data/new_article_order comp_order
+          python3 -c 'import struct, os; open("header.dat","wb").write(struct.pack("<3i", os.path.getsize("comp_hints"), os.path.getsize("comp_order"), os.path.getsize("weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5")))'
+          cat run_cmix_unstripped comp_hints comp_order weights-poc8m_w2048_tf2t3_pruned_v5k_np2.c5 header.dat > cmix_dbg
+          chmod +x cmix_dbg
+          export CMX_CKPT_RESUME_DIR=/mnt/work/dbg/ckpt_in
+          export CMX_CKPT_WALL_LIMIT_S=120
+          export CMX_CKPT_OUT_DIR=/mnt/work/dbg/ckpt_out
+          mkdir -p /mnt/work/dbg/ckpt_out
+          gdb -batch -ex "run -e enwik9 payload.partial" -ex "bt" -ex "info locals" ./cmix_dbg

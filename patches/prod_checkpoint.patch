@@ -3367,10 +3367,10 @@ index 00ae038..50ea002 100644
 +      !w->WritePod(p->m_have) || !w->WritePod(p->m_prev_hot) || !w->WritePod(p->m_positions) ||
 +      !w->WritePod(p->m_sentinel) || !w->WritePod(p->m_missing) || !w->WritePod(p->m_hits) ||
 +      !w->WritePod(p->m_hit_base) || !w->WritePod(p->m_class_hist)) return false;
-+  if (p->opt && !p->opt->CheckpointSave(w)) return false;
-+  if (p->z3 && !p->z3->CheckpointSave(w)) return false;
-+  if (p->prompt && !p->prompt->CheckpointSave(w)) return false;
-+  if (p->gate && !p->gate->CheckpointSave(w)) return false;
++  if (p->opt && !p->opt->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] Tf1Save: opt\n"); return false; }
++  if (p->z3 && !p->z3->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] Tf1Save: z3\n"); return false; }
++  if (p->prompt && !p->prompt->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] Tf1Save: prompt\n"); return false; }
++  if (p->gate && !p->gate->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] Tf1Save: gate\n"); return false; }
 +  return true;
 +}
 +bool Tf1Engine::CheckpointLoad(ckpt::Reader* r) {
@@ -3544,7 +3544,7 @@ diff --git a/src/tf1/tf1_z3.cpp b/src/tf1/tf1_z3.cpp
 index 62e9012..7ee5f00 100644
 --- a/src/tf1/tf1_z3.cpp
 +++ b/src/tf1/tf1_z3.cpp
-@@ -751,5 +751,88 @@ bool CoderZ3::TakePrefix(const unsigned char** toks, int* n) {
+@@ -751,5 +751,85 @@ bool CoderZ3::TakePrefix(const unsigned char** toks, int* n) {
  void CoderZ3::Report() const {
  }
  
@@ -3576,12 +3576,7 @@ index 62e9012..7ee5f00 100644
 +  return true;
 +}
 +bool CoderZ3::CheckpointSave(ckpt::Writer* w) {
-+  if (wused_ > 0 && file_) {
-+    fwrite(wbuf_, 1, static_cast<size_t>(wused_), file_);
-+    written_ += wused_;
-+    wused_ = 0;
-+  }
-+  if (file_) fflush(file_);
++  Flush();
 +  if (!w->WritePod(pos_) || !w->WritePod(written_) || !w->WritePod(tail_) ||
 +      !w->WritePod(article_start_) || !w->WritePod(in_title_) || !w->WritePod(have_prefix_) ||
 +      !w->WriteVec(prefix_) || !w->WriteVec(cand_) || !w->WriteVec(ment_) ||
@@ -3592,15 +3587,17 @@ index 62e9012..7ee5f00 100644
 +  if (!w->WritePod(fsz)) return false;
 +  if (fsz > 0 && file_) {
 +    unsigned char buf[65536];
-+    if (fseeko(file_, 0, SEEK_SET) != 0) return false;
-+    uint64_t rem = fsz;
-+    while (rem > 0) {
-+      size_t want = rem < sizeof(buf) ? static_cast<size_t>(rem) : sizeof(buf);
-+      if (fread(buf, 1, want, file_) != want) return false;
++    uint64_t off = 0;
++    while (off < fsz) {
++      size_t want = (fsz - off) < sizeof(buf) ? static_cast<size_t>(fsz - off) : sizeof(buf);
++      ssize_t pr = pread(fileno(file_), buf, want, static_cast<off_t>(off));
++      if (pr != static_cast<ssize_t>(want)) {
++        fprintf(stderr, "[CMX_CKPT] Z3Save: pread off=%llu want=%zu got=%zd\n", (unsigned long long)off, want, pr);
++        return false;
++      }
 +      if (!w->WriteRaw(buf, want)) return false;
-+      rem -= want;
++      off += want;
 +    }
-+    fseeko(file_, 0, SEEK_END);
 +  }
 +  return true;
 +}

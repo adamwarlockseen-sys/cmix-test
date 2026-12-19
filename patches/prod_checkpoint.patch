@@ -2467,7 +2467,7 @@ diff --git a/src/predictor.cpp b/src/predictor.cpp
 index e2af0ed..ea22a91 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
-@@ -1855,3 +1855,113 @@ void Predictor::Pretrain(int bit) {
+@@ -1855,3 +1855,116 @@ void Predictor::Pretrain(int bit) {
    }
  }
  
@@ -2574,8 +2574,11 @@ index e2af0ed..ea22a91 100644
 +  if (grammar_match_ && !grammar_match_->CheckpointLoad(r)) return fail("grammar_match");
 +  if (bracket_model_ && !bracket_model_->CheckpointLoad(r)) return fail("bracket_model");
 +  if (byte_model_ && !byte_model_->CheckpointLoad(r)) return fail("byte_model");
++  fprintf(stderr, "[CMX_CKPT] PredLoad: tf1_slot\n"); fflush(stderr);
 +  if (tf1_slot_ && !tf1_slot_->CheckpointLoad(r)) return fail("tf1_slot");
++  fprintf(stderr, "[CMX_CKPT] PredLoad: fw_slot\n"); fflush(stderr);
 +  if (fw_slot_ && !fw_slot_->CheckpointLoad(r)) return fail("fw_slot");
++  fprintf(stderr, "[CMX_CKPT] PredLoad: fxcm\n"); fflush(stderr);
 +  if (!fxcm_model_.CheckpointLoad(r)) return fail("fxcm_model_");
 +  if (tf1_engine_ && !tf1_engine_->CheckpointLoad(r)) return fail("tf1_engine_");
 +  if (!bit_head::CheckpointLoad(r)) return fail("bit_head"); return true;
@@ -2630,7 +2633,7 @@ index 4f9ee4a..dfee7d0 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,533 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,537 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -2923,8 +2926,11 @@ index 4f9ee4a..dfee7d0 100644
 +  auto load_once = [&]() -> bool {
 +    ckpt::Reader r;
 +    if (!r.Open(ckpt_path)) { fprintf(stderr, "[CMX_CKPT] r.Open failed\n"); return false; }
++  fprintf(stderr, "[CMX_CKPT] DoEncodeResume: LoadRunnerGlobals\n"); fflush(stderr);
 +    if (!LoadRunnerGlobals(&r, pos_out, sem_pb_out)) { fprintf(stderr, "[CMX_CKPT] LoadRunnerGlobals failed\n"); return false; }
++  fprintf(stderr, "[CMX_CKPT] DoEncodeResume: e.CheckpointLoad\n"); fflush(stderr);
 +    if (!e.CheckpointLoad(&r)) { fprintf(stderr, "[CMX_CKPT] e.CheckpointLoad failed\n"); return false; }
++  fprintf(stderr, "[CMX_CKPT] DoEncodeResume: p->CheckpointLoad\n"); fflush(stderr);
 +    if (!p->CheckpointLoad(&r)) { fprintf(stderr, "[CMX_CKPT] p->CheckpointLoad failed\n"); return false; }
 +    char raw_sha[65] = {0};
 +    if (!r.Close(raw_sha) || strcmp(raw_sha, m.raw_stream_sha256) != 0) {
@@ -2936,6 +2942,7 @@ index 4f9ee4a..dfee7d0 100644
 +  ckpt::g_zero_holes_on_read = false;
 +  if (!load_once()) return false;
 +
++  fprintf(stderr, "[CMX_CKPT] DoEncodeResume: lookahead start\n"); fflush(stderr);
 +  if (cfg.verify_10k && m.lookahead_bytes > 0) {
 +    if (fseeko(is, static_cast<off_t>(*pos_out), SEEK_SET) != 0) return false;
 +    ckpt::Sha256 lk_sha;
@@ -3352,7 +3359,7 @@ diff --git a/src/tf1/tf1_engine.cpp b/src/tf1/tf1_engine.cpp
 index 00ae038..50ea002 100644
 --- a/src/tf1/tf1_engine.cpp
 +++ b/src/tf1/tf1_engine.cpp
-@@ -782,5 +782,61 @@ void Tf1Engine::ReportLoss() const {
+@@ -782,5 +782,65 @@ void Tf1Engine::ReportLoss() const {
    fflush(stdout);
  }
  
@@ -3405,9 +3412,13 @@ index 00ae038..50ea002 100644
 +      !r->ReadPod(&p->m_have) || !r->ReadPod(&p->m_prev_hot) || !r->ReadPod(&p->m_positions) ||
 +      !r->ReadPod(&p->m_sentinel) || !r->ReadPod(&p->m_missing) || !r->ReadPod(&p->m_hits) ||
 +      !r->ReadPod(&p->m_hit_base) || !r->ReadPod(&p->m_class_hist)) return false;
++  fprintf(stderr, "[CMX_CKPT] Tf1Load: opt\n"); fflush(stderr);
 +  if (p->opt && !p->opt->CheckpointLoad(r)) return false;
++  fprintf(stderr, "[CMX_CKPT] Tf1Load: z3\n"); fflush(stderr);
 +  if (p->z3 && !p->z3->CheckpointLoad(r)) return false;
++  fprintf(stderr, "[CMX_CKPT] Tf1Load: prompt\n"); fflush(stderr);
 +  if (p->prompt && !p->prompt->CheckpointLoad(r)) return false;
++  fprintf(stderr, "[CMX_CKPT] Tf1Load: gate\n"); fflush(stderr);
 +  if (p->gate && !p->gate->CheckpointLoad(r)) return false;
 +  return true;
 +}

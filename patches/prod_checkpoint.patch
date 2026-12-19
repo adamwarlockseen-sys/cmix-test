@@ -2630,7 +2630,7 @@ index 4f9ee4a..dfee7d0 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,532 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,533 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -3157,6 +3157,7 @@ index 4f9ee4a..dfee7d0 100644
 +
 +static const char* g_ckpt_input_path = nullptr;
 +static const char* g_ckpt_output_path = nullptr;
++static bool g_ckpt_allow_decode = false;
 +}  // namespace
 +#endif
 +
@@ -3196,13 +3197,13 @@ index 4f9ee4a..dfee7d0 100644
 +  unsigned long long pos = 0;
 +#if CMX_CHECKPOINT
 +  ckpt::Config ckpt_cfg = ckpt::LoadConfig();
-+  if (ckpt_cfg.resume_dir[0] != '\0') {
++  if (g_ckpt_allow_decode && ckpt_cfg.resume_dir[0] != '\0') {
 +    if (!DoDecodeResume(ckpt_cfg, output_length, &pos, &sem_pb, is, os, d, p, g_ckpt_input_path)) _exit(2);
 +  }
 +#endif
 +  for(; pos < output_length; ++pos) {
 +#if CMX_CHECKPOINT
-+    if (ckpt::ShouldCheckpoint(ckpt_cfg, pos)) {
++    if (g_ckpt_allow_decode && ckpt::ShouldCheckpoint(ckpt_cfg, pos)) {
 +      if (!DoDecodeSave(ckpt_cfg, pos, output_length, sem_pb, is, os, d, p, g_ckpt_input_path)) _exit(3);
 +      _exit(0);
 +    }
@@ -3260,13 +3261,23 @@ index 4f9ee4a..dfee7d0 100644
 +    g_ckpt_input_path = input_path.c_str();
 +    g_ckpt_output_path = temp_path.c_str();
 +    const char* ckpt_resume = getenv("CMX_CKPT_RESUME_DIR");
-+    FILE* temp_out = (ckpt_resume && *ckpt_resume) ? fopen(temp_path.c_str(), "r+b") : fopen(temp_path.c_str(), "wb");
++    FILE* temp_out = (g_ckpt_allow_decode && ckpt_resume && *ckpt_resume) ? fopen(temp_path.c_str(), "r+b") : fopen(temp_path.c_str(), "wb");
 +#else
      FILE* temp_out = fopen(temp_path.c_str(), "wb");
 +#endif
      if (!temp_out) return false;
  
      console_progress::PhaseEnd();   // "pretraining ..." ends here
+@@ -955,6 +1540,9 @@ int main(int argc, char** argv) {
+     return Help();
+   }
+ #endif
++#if CMX_CHECKPOINT
++  g_ckpt_allow_decode = (argc == 1) || (argc > 1 && argv[1][1] == 'd');
++#endif
+ #if !AUX_BUILD
+   if (argc > 1 && argv[1][1] == 'D') {
+ #else
 diff --git a/src/tf1/opt/model_opt.cpp b/src/tf1/opt/model_opt.cpp
 index fb75afd..63dd630 100644
 --- a/src/tf1/opt/model_opt.cpp

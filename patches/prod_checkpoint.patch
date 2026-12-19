@@ -2630,7 +2630,7 @@ index 4f9ee4a..dfee7d0 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,531 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,532 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -2820,6 +2820,7 @@ index 4f9ee4a..dfee7d0 100644
 +  char ckpt_path[600], man_path[600];
 +  snprintf(ckpt_path, sizeof(ckpt_path), "%s/checkpoint.bin.zst", cfg.out_dir);
 +  snprintf(man_path, sizeof(man_path), "%s/checkpoint_manifest.json", cfg.out_dir);
++  fflush(os);
 +
 +  ckpt::Writer w;
 +  if (!w.Open(ckpt_path, cfg.zstd_level)) return false;

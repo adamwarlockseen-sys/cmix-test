@@ -2366,7 +2366,7 @@ index f871007..9f9debb 100644
 +      unsigned long long pg = V.marke[slot];
 +      unsigned char* frame = V.puffer + slot * SEITE;
 +      ssize_t pw = pwrite(V.fd, frame, SEITE, static_cast<off_t>(pg * SEITE));
-+      if (pw != SEITE) return false;
++      if (pw != SEITE) { fprintf(stderr, "[CMX_CKPT] ppmd_page: pwrite failed fd=%d pw=%zd\n", V.fd, pw); return false; }
 +      dat_setze(pg);
 +      V.schmutz[slot] = 0;
 +    }
@@ -2393,9 +2393,9 @@ index f871007..9f9debb 100644
 +  for (unsigned long long pg = 0; pg < npages; ++pg) {
 +    if (V.dat[pg >> 3] & (1u << (pg & 7))) {
 +      ssize_t pr = pread(V.fd, buf, SEITE, static_cast<off_t>(pg * SEITE));
-+      if (pr < 0) return false;
++      if (pr < 0) { fprintf(stderr, "[CMX_CKPT] ppmd_page: pread failed fd=%d\n", V.fd); return false; }
 +      if (pr < SEITE) memset(buf + pr, 0, SEITE - static_cast<size_t>(pr));
-+      if (!w->WritePod(pg) || !w->WriteRaw(buf, SEITE)) return false;
++      if (!w->WritePod(pg) || !w->WriteRaw(buf, SEITE)) { fprintf(stderr, "[CMX_CKPT] ppmd_page: WriteRaw failed\n"); return false; }
 +    }
 +  }
 +  return true;
@@ -2502,27 +2502,27 @@ index e2af0ed..ea22a91 100644
 +  if (!w->WriteRaw(sem_pod, sem_pod_n)) return false;
 +  if (!w->WritePod(treff_) || !w->WritePod(adepth_) || !w->WritePod(mxp_l0col_)) return false;
 +
-+  if (!word_label::CheckpointSave(w, wordlbl_)) return false;
-+  if (!manager_.CheckpointSave(w)) return false;
-+  if (!sse_.CheckpointSave(w)) return false;
++  if (!word_label::CheckpointSave(w, wordlbl_)) { fprintf(stderr, "[CMX_CKPT] PredSave: word_label\n"); return false; }
++  if (!manager_.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: manager\n"); return false; }
++  if (!sse_.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: sse\n"); return false; }
 +
 +  if (!w->WriteTag(ckpt::TAG_MIXERS)) return false;
-+  if (!arena::G().CheckpointSave(w)) return false;
-+  for (const auto& m : mixer_0_) if (!m.CheckpointSave(w)) return false;
-+  for (const auto& m : mixer_1_) if (!m.CheckpointSave(w)) return false;
++  if (!arena::G().CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: arena\n"); return false; }
++  for (const auto& m : mixer_0_) if (!m.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: mixer_0\n"); return false; }
++  for (const auto& m : mixer_1_) if (!m.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: mixer_1\n"); return false; }
 +
 +  if (!w->WriteTag(ckpt::TAG_MODELS)) return false;
 +  for (const auto& m : indirect_ns_models_) if (!m.CheckpointSave(w)) return false;
 +  for (const auto& m : indirect_r_models_) if (!m.CheckpointSave(w)) return false;
-+  for (const auto& m : direct_models_) if (!m.CheckpointSave(w)) return false;
-+  for (const auto& m : match_models_) if (!m.CheckpointSave(w)) return false;
++  for (const auto& m : direct_models_) if (!m.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: direct\n"); return false; }
++  for (const auto& m : match_models_) if (!m.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: match\n"); return false; }
 +  if (grammar_match_ && !grammar_match_->CheckpointSave(w)) return false;
 +  if (bracket_model_ && !bracket_model_->CheckpointSave(w)) return false;
-+  if (byte_model_ && !byte_model_->CheckpointSave(w)) return false;
++  if (byte_model_ && !byte_model_->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: byte_model\n"); return false; }
 +  if (tf1_slot_ && !tf1_slot_->CheckpointSave(w)) return false;
 +  if (fw_slot_ && !fw_slot_->CheckpointSave(w)) return false;
-+  if (!fxcm_model_.CheckpointSave(w)) return false;
-+  if (tf1_engine_ && !tf1_engine_->CheckpointSave(w)) return false;
++  if (!fxcm_model_.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: fxcm_model\n"); return false; }
++  if (tf1_engine_ && !tf1_engine_->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: tf1_engine\n"); return false; }
 +  return bit_head::CheckpointSave(w);
 +}
 +

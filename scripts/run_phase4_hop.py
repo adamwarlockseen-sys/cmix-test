@@ -179,6 +179,8 @@ def main():
 
     log_path = work / "hop.log"
     telemetry = run_monitored(cmd, work, env, log_path, partial_path)
+    if log_path.exists():
+        print(log_path.read_text(errors="replace"), flush=True)
     subprocess.run(["sync"], check=False)
 
     ckpt_file = ckpt_out / "checkpoint.bin.zst"

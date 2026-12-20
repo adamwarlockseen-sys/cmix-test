@@ -553,10 +553,10 @@ index 71de057..db066f0 100644
  
 diff --git a/src/checkpoint.cpp b/src/checkpoint.cpp
 new file mode 100644
-index 0000000..ddcfba7
+index 0000000..775dadc
 --- /dev/null
 +++ b/src/checkpoint.cpp
-@@ -0,0 +1,540 @@
+@@ -0,0 +1,544 @@
 +#include "checkpoint.h"
 +
 +#if CMX_CHECKPOINT
@@ -574,6 +574,10 @@ index 0000000..ddcfba7
 +bool g_lookahead_active = false;
 +Sha256* g_lookahead_sha = nullptr;
 +bool g_zero_holes_on_read = false;
++uint64_t g_lk_bits = 0;
++uint64_t g_lk_fnv = 1469598103934665603ULL;
++uint64_t g_lk_h[5] = {0};
++uint32_t g_lk_first[8] = {0};
 +
 +namespace {
 +
@@ -1099,10 +1103,10 @@ index 0000000..ddcfba7
 +#endif  // CMX_CHECKPOINT
 diff --git a/src/checkpoint.h b/src/checkpoint.h
 new file mode 100644
-index 0000000..275c6fa
+index 0000000..f0e21a3
 --- /dev/null
 +++ b/src/checkpoint.h
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,210 @@
 +#ifndef CMX_CHECKPOINT_H_
 +#define CMX_CHECKPOINT_H_
 +
@@ -1279,9 +1283,33 @@ index 0000000..275c6fa
 +extern Sha256* g_lookahead_sha;
 +extern bool g_zero_holes_on_read;
 +
++extern uint64_t g_lk_bits;
++extern uint64_t g_lk_fnv;
++extern uint64_t g_lk_h[5];
++extern uint32_t g_lk_first[8];
++inline void LookaheadResetTrace() {
++  g_lk_bits = 0;
++  g_lk_fnv = 1469598103934665603ULL;
++  for (int i = 0; i < 5; ++i) g_lk_h[i] = 0;
++  for (int i = 0; i < 8; ++i) g_lk_first[i] = 0;
++}
++inline void LookaheadPrintTrace(const char* tag) {
++  fprintf(stderr, "[CMX_CKPT] lk_trace(%s): nbits=%llu p0=%u p1=%u p2=%u p3=%u h1=%llx h8=%llx h100=%llx h1000=%llx h8000=%llx\n",
++          tag, (unsigned long long)g_lk_bits, g_lk_first[0], g_lk_first[1], g_lk_first[2], g_lk_first[3],
++          (unsigned long long)g_lk_h[0], (unsigned long long)g_lk_h[1],
++          (unsigned long long)g_lk_h[2], (unsigned long long)g_lk_h[3], (unsigned long long)g_lk_h[4]);
++}
 +inline void LookaheadFeedP32(uint32_t p32) {
 +  if (g_lookahead_active && g_lookahead_sha) {
 +    g_lookahead_sha->Update(&p32, sizeof(p32));
++    if (g_lk_bits < 8) g_lk_first[g_lk_bits] = p32;
++    g_lk_fnv ^= p32; g_lk_fnv *= 1099511628211ULL;
++    ++g_lk_bits;
++    if (g_lk_bits == 1) g_lk_h[0] = g_lk_fnv;
++    else if (g_lk_bits == 8) g_lk_h[1] = g_lk_fnv;
++    else if (g_lk_bits == 800) g_lk_h[2] = g_lk_fnv;
++    else if (g_lk_bits == 8000) g_lk_h[3] = g_lk_fnv;
++    else if (g_lk_bits == 80000) g_lk_h[4] = g_lk_fnv;
 +  }
 +}
 +
@@ -2958,7 +2986,7 @@ index 4baa604..53f27e2 100644
   private:
    void SemInit();
 diff --git a/src/runner.cpp b/src/runner.cpp
-index 4f9ee4a..c365f63 100644
+index 4f9ee4a..7fe63ed 100644
 --- a/src/runner.cpp
 +++ b/src/runner.cpp
 @@ -7,6 +7,16 @@
@@ -2978,7 +3006,7 @@ index 4f9ee4a..c365f63 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,586 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,590 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -3239,6 +3267,7 @@ index 4f9ee4a..c365f63 100644
 +  ckpt::Sha256 lk_sha;
 +  char lk_hex[65] = {0};
 +  if (lk_n > 0) {
++    ckpt::LookaheadResetTrace();
 +    ckpt::g_lookahead_active = true;
 +    ckpt::g_lookahead_sha = &lk_sha;
 +    if (fseeko(is, static_cast<off_t>(pos), SEEK_SET) != 0) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: fseeko failed\n"); return false; }
@@ -3272,6 +3301,7 @@ index 4f9ee4a..c365f63 100644
 +    }
 +    ckpt::g_lookahead_active = false;
 +    ckpt::g_lookahead_sha = nullptr;
++    ckpt::LookaheadPrintTrace("save");
 +  }
 +  lk_sha.FinalHex(lk_hex);
 +
@@ -3339,6 +3369,7 @@ index 4f9ee4a..c365f63 100644
 +  if (cfg.verify_10k && m.lookahead_bytes > 0) {
 +    if (fseeko(is, static_cast<off_t>(*pos_out), SEEK_SET) != 0) return false;
 +    ckpt::Sha256 lk_sha;
++    ckpt::LookaheadResetTrace();
 +    ckpt::g_lookahead_active = true;
 +    ckpt::g_lookahead_sha = &lk_sha;
 +    int l_sem_pb = *sem_pb_out;
@@ -3374,6 +3405,7 @@ index 4f9ee4a..c365f63 100644
 +    char lk_hex[65] = {0};
 +    lk_sha.FinalHex(lk_hex);
 +    if (strcmp(lk_hex, m.expected_next_10k_sha256) != 0) {
++      ckpt::LookaheadPrintTrace("resume");
 +      fprintf(stderr, "[CMX_CKPT] lookahead SHA256 mismatch: got %s expected %s pos=%llu sem_pb=%d zw_an=%d gram=%d\n",
 +              lk_hex, m.expected_next_10k_sha256, *pos_out, *sem_pb_out,
 +              (int)metablock::zw::an, (int)run_mode::gram.ByteActive(*pos_out));
@@ -3565,7 +3597,7 @@ index 4f9ee4a..c365f63 100644
  void Compress(unsigned long long input_bytes, FILE* is,
      FILE* os, unsigned long long* output_bytes, Predictor* p) {
    Encoder e(os, p);
-@@ -588,12 +1178,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
+@@ -588,12 +1182,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
    const size_t buffer_size = sizeof buffer;
    unsigned long long pos = 0;
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -3590,7 +3622,7 @@ index 4f9ee4a..c365f63 100644
        unsigned char c = static_cast<unsigned char>(buffer[i]);
        p->SemByteStart(sem_pb);
        sem_pb = c;
-@@ -666,7 +1268,20 @@ void Decompress(unsigned long long output_length, FILE* is,
+@@ -666,7 +1272,20 @@ void Decompress(unsigned long long output_length, FILE* is,
    unsigned long long prog_left = 1;
    ClearOutput();
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -3612,7 +3644,7 @@ index 4f9ee4a..c365f63 100644
      int byte = 1;
      p->SemByteStart(sem_pb);
      const int zw = p->Tf1ZwangByte();
-@@ -733,7 +1348,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
+@@ -733,7 +1352,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
      unsigned long long* input_bytes, unsigned long long* output_bytes) {
    FILE* data_in = fopen(input_path.c_str(), "rb");
    if (!data_in) return false;
@@ -3627,7 +3659,7 @@ index 4f9ee4a..c365f63 100644
    if (!data_out) return false;
    fseek(data_in, 0L, SEEK_END);
    *input_bytes = ftell(data_in);
-@@ -800,7 +1422,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -800,7 +1426,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    FILE* temp_in = fopen(temp_path.c_str(), "rb");
    if (!temp_in) return false;
  
@@ -3642,7 +3674,7 @@ index 4f9ee4a..c365f63 100644
    if (!data_out) return false;
  
    fseek(temp_in, 0L, SEEK_END);
-@@ -812,7 +1441,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -812,7 +1445,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    vocab_frozen::g_aux = true;
  #endif
    vocab_frozen::FillVocab(&vocab);
@@ -3654,7 +3686,7 @@ index 4f9ee4a..c365f63 100644
  
    dict_article::strom = temp_bytes;
    dict_article::wrt = dictionary != NULL;
-@@ -852,7 +1485,14 @@ bool RunDecompression(const std::string& input_path,
+@@ -852,7 +1489,14 @@ bool RunDecompression(const std::string& input_path,
      Predictor p(vocab);
      HUGEPAGE_COLLAPSE("d-init");
  
@@ -3669,7 +3701,7 @@ index 4f9ee4a..c365f63 100644
      if (!temp_out) return false;
  
      console_progress::PhaseEnd();   // "pretraining ..." ends here
-@@ -955,6 +1595,9 @@ int main(int argc, char** argv) {
+@@ -955,6 +1599,9 @@ int main(int argc, char** argv) {
      return Help();
    }
  #endif

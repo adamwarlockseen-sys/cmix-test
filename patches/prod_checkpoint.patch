@@ -1399,7 +1399,7 @@ index c3e9851..89970c9 100644
    int ReadByte();
    unsigned int Discretize(float p);
 diff --git a/src/coder/encoder.cpp b/src/coder/encoder.cpp
-index c729966..b93c573 100644
+index c729966..21e3b88 100644
 --- a/src/coder/encoder.cpp
 +++ b/src/coder/encoder.cpp
 @@ -17,6 +17,9 @@ __attribute__((cold)) Encoder::Encoder(FILE* os, Predictor* p) : os_(os), x1_(0)
@@ -1412,16 +1412,24 @@ index c729966..b93c573 100644
    out_[out_n_++] = (char)byte;
    if (out_n_ == sizeof out_) {
      fwrite(out_, 1, out_n_, os_);
-@@ -46,11 +49,21 @@ void Encoder::Encode(int bit) {
+@@ -46,11 +49,29 @@ void Encoder::Encode(int bit) {
                            p_->bitl_m1raw_, p_->bitl_override_);
      bb_bitl = p_->bitl_override_ ? 0 : 1;
    }
 +#if CMX_CHECKPOINT
-+  const unsigned int ckpt_p32 = p_->SemCorrect(floor_.P32(p,
++  const unsigned int ckpt_p_pre = p;
++  const unsigned int ckpt_fl = floor_.P32(p,
 +      p_->bitl_override_,
 +      p_->AdepthSkipped() ? 1 : 0,
 +      bb_bitl, p_->bb_z_, p_->bitl_m1raw_, bit_head::MetaOff() ? 1 : 0,
-+      (31 - __builtin_clz(p_->BbBitCtx() | 1u)) & 7));
++      (31 - __builtin_clz(p_->BbBitCtx() | 1u)) & 7);
++  const unsigned int ckpt_p32 = p_->SemCorrect(ckpt_fl);
++  if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 4) {
++    fprintf(stderr, "[CMX_CKPT] b=%llu bit=%d disc_adj=%u fl=%u p32=%u ov=%d bb=%d m1=%.6g z=%.6g ctx=%u\n",
++            (unsigned long long)ckpt::g_lk_bits, bit, ckpt_p_pre, ckpt_fl, ckpt_p32,
++            (int)p_->bitl_override_, bb_bitl, (double)p_->bitl_m1raw_, (double)p_->bb_z_,
++            (unsigned)p_->BbBitCtx());
++  }
 +  ckpt::LookaheadFeedP32(ckpt_p32);
 +  const unsigned int xmid = floor_stage::Mid(x1_, x2_, ckpt_p32);
 +#else
@@ -1434,7 +1442,7 @@ index c729966..b93c573 100644
    if (bit) {
      x2_ = xmid;
    } else {
-@@ -119,3 +132,35 @@ __attribute__((cold)) void Encoder::Flush() {   // cold: once per run, no profil
+@@ -119,3 +140,35 @@ __attribute__((cold)) void Encoder::Flush() {   // cold: once per run, no profil
    total_out_ += out_n_;
    out_n_ = 0;
  }

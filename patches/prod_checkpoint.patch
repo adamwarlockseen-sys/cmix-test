@@ -2958,7 +2958,7 @@ index 4baa604..53f27e2 100644
   private:
    void SemInit();
 diff --git a/src/runner.cpp b/src/runner.cpp
-index 4f9ee4a..1e44da9 100644
+index 4f9ee4a..c365f63 100644
 --- a/src/runner.cpp
 +++ b/src/runner.cpp
 @@ -7,6 +7,16 @@
@@ -2978,7 +2978,7 @@ index 4f9ee4a..1e44da9 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,582 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,586 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -3002,6 +3002,7 @@ index 4f9ee4a..1e44da9 100644
 +
 +  if (!w->WritePod(isbn_check::after_at) ||
 +      !w->WritePod(metablock::zw::an) || !w->WritePod(metablock::zw::art) ||
++      !w->WritePod(metablock::zw::line_buf) ||
 +      !w->WritePod(metablock::zw::bytes) || !w->WritePod(metablock::zw::bits) ||
 +      !w->WritePod(rule_view::anker) || !w->WritePod(rule_view::gefuettert) ||
 +      !w->WritePod(rule_view::t8) || !w->WritePod(rule_view::z3_orig) ||
@@ -3097,6 +3098,7 @@ index 4f9ee4a..1e44da9 100644
 +
 +  if (!r->ReadPod(&isbn_check::after_at) ||
 +      !r->ReadPod(&metablock::zw::an) || !r->ReadPod(&metablock::zw::art) ||
++      !r->ReadPod(&metablock::zw::line_buf) ||
 +      !r->ReadPod(&metablock::zw::bytes) || !r->ReadPod(&metablock::zw::bits) ||
 +      !r->ReadPod(&rule_view::anker) || !r->ReadPod(&rule_view::gefuettert) ||
 +      !r->ReadPod(&rule_view::t8) || !r->ReadPod(&rule_view::z3_orig) ||
@@ -3286,8 +3288,9 @@ index 4f9ee4a..1e44da9 100644
 +  memcpy(m.archive_prefix_sha256, ar_sha, 65);
 +  memcpy(m.expected_next_10k_sha256, lk_hex, 65);
 +  if (!m.WriteJson(man_path)) { fprintf(stderr, "[CMX_CKPT] DoEncodeSave: WriteJson failed: %s\n", man_path); return false; }
-+  fprintf(stderr, "[CMX_CKPT] saved encode checkpoint pos=%llu archive_bytes=%llu lookahead=%llu\n",
-+          pos, static_cast<unsigned long long>(ar_bytes), static_cast<unsigned long long>(lk_n));
++  fprintf(stderr, "[CMX_CKPT] saved encode checkpoint pos=%llu archive_bytes=%llu lookahead=%llu sem_pb=%d zw_an=%d gram=%d lk_sha=%s\n",
++          pos, static_cast<unsigned long long>(ar_bytes), static_cast<unsigned long long>(lk_n),
++          sem_pb, (int)metablock::zw::an, (int)run_mode::gram.ByteActive(pos), lk_hex);
 +  fflush(stderr);
 +  return true;
 +}
@@ -3371,8 +3374,9 @@ index 4f9ee4a..1e44da9 100644
 +    char lk_hex[65] = {0};
 +    lk_sha.FinalHex(lk_hex);
 +    if (strcmp(lk_hex, m.expected_next_10k_sha256) != 0) {
-+      fprintf(stderr, "[CMX_CKPT] lookahead SHA256 mismatch: got %s expected %s\n",
-+              lk_hex, m.expected_next_10k_sha256);
++      fprintf(stderr, "[CMX_CKPT] lookahead SHA256 mismatch: got %s expected %s pos=%llu sem_pb=%d zw_an=%d gram=%d\n",
++              lk_hex, m.expected_next_10k_sha256, *pos_out, *sem_pb_out,
++              (int)metablock::zw::an, (int)run_mode::gram.ByteActive(*pos_out));
 +      return false;
 +    }
 +    ckpt::g_zero_holes_on_read = true;
@@ -3561,7 +3565,7 @@ index 4f9ee4a..1e44da9 100644
  void Compress(unsigned long long input_bytes, FILE* is,
      FILE* os, unsigned long long* output_bytes, Predictor* p) {
    Encoder e(os, p);
-@@ -588,12 +1174,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
+@@ -588,12 +1178,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
    const size_t buffer_size = sizeof buffer;
    unsigned long long pos = 0;
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -3586,7 +3590,7 @@ index 4f9ee4a..1e44da9 100644
        unsigned char c = static_cast<unsigned char>(buffer[i]);
        p->SemByteStart(sem_pb);
        sem_pb = c;
-@@ -666,7 +1264,20 @@ void Decompress(unsigned long long output_length, FILE* is,
+@@ -666,7 +1268,20 @@ void Decompress(unsigned long long output_length, FILE* is,
    unsigned long long prog_left = 1;
    ClearOutput();
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -3608,7 +3612,7 @@ index 4f9ee4a..1e44da9 100644
      int byte = 1;
      p->SemByteStart(sem_pb);
      const int zw = p->Tf1ZwangByte();
-@@ -733,7 +1344,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
+@@ -733,7 +1348,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
      unsigned long long* input_bytes, unsigned long long* output_bytes) {
    FILE* data_in = fopen(input_path.c_str(), "rb");
    if (!data_in) return false;
@@ -3623,7 +3627,7 @@ index 4f9ee4a..1e44da9 100644
    if (!data_out) return false;
    fseek(data_in, 0L, SEEK_END);
    *input_bytes = ftell(data_in);
-@@ -800,7 +1418,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -800,7 +1422,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    FILE* temp_in = fopen(temp_path.c_str(), "rb");
    if (!temp_in) return false;
  
@@ -3638,7 +3642,7 @@ index 4f9ee4a..1e44da9 100644
    if (!data_out) return false;
  
    fseek(temp_in, 0L, SEEK_END);
-@@ -812,7 +1437,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -812,7 +1441,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    vocab_frozen::g_aux = true;
  #endif
    vocab_frozen::FillVocab(&vocab);
@@ -3650,7 +3654,7 @@ index 4f9ee4a..1e44da9 100644
  
    dict_article::strom = temp_bytes;
    dict_article::wrt = dictionary != NULL;
-@@ -852,7 +1481,14 @@ bool RunDecompression(const std::string& input_path,
+@@ -852,7 +1485,14 @@ bool RunDecompression(const std::string& input_path,
      Predictor p(vocab);
      HUGEPAGE_COLLAPSE("d-init");
  
@@ -3665,7 +3669,7 @@ index 4f9ee4a..1e44da9 100644
      if (!temp_out) return false;
  
      console_progress::PhaseEnd();   // "pretraining ..." ends here
-@@ -955,6 +1591,9 @@ int main(int argc, char** argv) {
+@@ -955,6 +1595,9 @@ int main(int argc, char** argv) {
      return Help();
    }
  #endif

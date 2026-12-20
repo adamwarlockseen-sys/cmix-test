@@ -2633,7 +2633,7 @@ index 4f9ee4a..dfee7d0 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,541 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,542 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -2953,12 +2953,12 @@ index 4f9ee4a..dfee7d0 100644
 +      int ch = fgetc(is);
 +      if (ch == EOF) return false;
 +      unsigned char c = static_cast<unsigned char>(ch);
-+      if (k == 0) { fprintf(stderr, "[CMX_CKPT] lk0: SemByteStart\n"); fflush(stderr); }
++      if (k < 20) { fprintf(stderr, "[CMX_CKPT] lk=%llu SemByteStart\n", (unsigned long long)k); fflush(stderr); }
 +      p->SemByteStart(l_sem_pb);
 +      l_sem_pb = c;
-+      if (k == 0) { fprintf(stderr, "[CMX_CKPT] lk0: Tf1ZwangByte\n"); fflush(stderr); }
++      if (k < 20) { fprintf(stderr, "[CMX_CKPT] lk=%llu Tf1ZwangByte\n", (unsigned long long)k); fflush(stderr); }
 +      const int zw = p->Tf1ZwangByte();
-+      if (k == 0) { fprintf(stderr, "[CMX_CKPT] lk0: Encode/Branch\n"); fflush(stderr); }
++      if (k < 20) { fprintf(stderr, "[CMX_CKPT] lk=%llu Encode/Branch\n", (unsigned long long)k); fflush(stderr); }
 +      if (zw >= 0) {
 +        for (int j = 7; j >= 0; --j) e.ObserveKnownBit((zw >> j) & 1);
 +        if (run_mode::gram.ByteActive(*pos_out + k)) run_mode::gram.NextByte((unsigned int)zw);
@@ -2977,8 +2977,9 @@ index 4f9ee4a..dfee7d0 100644
 +      } else {
 +        for (int j = 7; j >= 0; --j) e.Encode((c >> j) & 1);
 +      }
-+      if (k == 0) { fprintf(stderr, "[CMX_CKPT] lk0: AfterStreamByte\n"); fflush(stderr); }
++      if (k < 20) { fprintf(stderr, "[CMX_CKPT] lk=%llu AfterStreamByte\n", (unsigned long long)k); fflush(stderr); }
 +      AfterStreamByte(p, c);
++      if (k < 20) { fprintf(stderr, "[CMX_CKPT] lk=%llu AfterStreamByte_done\n", (unsigned long long)k); fflush(stderr); }
 +    }
 +    ckpt::g_lookahead_active = false;
 +    ckpt::g_lookahead_sha = nullptr;

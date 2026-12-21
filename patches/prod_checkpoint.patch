@@ -3935,7 +3935,7 @@ index 7f91b2c..581bc8a 100644
    struct Impl;
    Impl* impl_;
 diff --git a/src/tf1/tf1_gate.cpp b/src/tf1/tf1_gate.cpp
-index 17eae4b..e8e159a 100644
+index 17eae4b..d985018 100644
 --- a/src/tf1/tf1_gate.cpp
 +++ b/src/tf1/tf1_gate.cpp
 @@ -215,5 +215,21 @@ void CoderGate::SetArms(const bool* arms, int cmtidx_form) {
@@ -3948,14 +3948,14 @@ index 17eae4b..e8e159a 100644
 +         w->WritePod(zone_) && w->WritePod(r_anker_.buf) && w->WritePod(g1_pure_) &&
 +         w->WritePod(g1_dig_) && w->WritePod(mf_auf_) && w->WritePod(mf_raus_) &&
 +         w->WritePod(mf_tab_) && w->WritePod(mb_nach_) && w->WritePod(st_) &&
-+         w->WriteVec(dbuf_);
++         w->WriteVec(dbuf_) && w->WritePod(ctx);
 +}
 +bool CoderGate::CheckpointLoad(ckpt::Reader* r) {
 +  return r->ReadPod(&arm_) && r->ReadPod(&cmtidx_form_) && r->ReadPod(&st_state_) &&
 +         r->ReadPod(&zone_) && r->ReadPod(&r_anker_.buf) && r->ReadPod(&g1_pure_) &&
 +         r->ReadPod(&g1_dig_) && r->ReadPod(&mf_auf_) && r->ReadPod(&mf_raus_) &&
 +         r->ReadPod(&mf_tab_) && r->ReadPod(&mb_nach_) && r->ReadPod(&st_) &&
-+         r->ReadVec(&dbuf_);
++         r->ReadVec(&dbuf_) && r->ReadPod(&ctx);
 +}
 +#endif
  }  // namespace tf_gate

@@ -2845,7 +2845,7 @@ index 38060b2..4dc955b 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index e2af0ed..a9307cd 100644
+index e2af0ed..f30cbbc 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
 @@ -618,7 +618,21 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
@@ -2871,7 +2871,7 @@ index e2af0ed..a9307cd 100644
    end_z_ = m1raw;
    bitl_stage1_ = &layers_[1].Inputs()[0];
    bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
-@@ -1855,3 +1869,116 @@ void Predictor::Pretrain(int bit) {
+@@ -1855,3 +1869,118 @@ void Predictor::Pretrain(int bit) {
    }
  }
  
@@ -2889,6 +2889,7 @@ index e2af0ed..a9307cd 100644
 +      !w->WritePod(tf1_slot_output) || !w->WritePod(fw_slot_output) ||
 +      !w->WritePod(dictreload::mtc_len) || !w->WritePod(dictreload::ord_x) || !w->WritePod(dictreload::ord_w) ||
 +      !w->WritePod(g_mxs_bay) ||
++      !w->WritePod(mix_select::ctxa) || !w->WritePod(mix_select::ctxb) || !w->WritePod(tf_path::st) ||
 +      !w->WriteVec(tf1_prior_row_) || !w->WriteVec(auxiliary_)) return false;
 +
 +  // semantic_cache::State (5 mmap buffers + trivially-copyable tail from nins)
@@ -2943,6 +2944,7 @@ index e2af0ed..a9307cd 100644
 +      !r->ReadPod(&tf1_slot_output) || !r->ReadPod(&fw_slot_output) ||
 +      !r->ReadPod(&dictreload::mtc_len) || !r->ReadPod(&dictreload::ord_x) || !r->ReadPod(&dictreload::ord_w) ||
 +      !r->ReadPod(&g_mxs_bay) ||
++      !r->ReadPod(&mix_select::ctxa) || !r->ReadPod(&mix_select::ctxb) || !r->ReadPod(&tf_path::st) ||
 +      !r->ReadVec(&tf1_prior_row_) || !r->ReadVec(&auxiliary_)) return fail("scalars_vecs");
 +
 +  uint8_t has_sem = 0;

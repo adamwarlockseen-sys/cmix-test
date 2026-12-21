@@ -3840,10 +3840,10 @@ index a84db37..6cf6861 100644
    std::unique_ptr<TransformerOptImpl> impl;
  };
 diff --git a/src/tf1/tf1_engine.cpp b/src/tf1/tf1_engine.cpp
-index 00ae038..7d333c2 100644
+index 00ae038..5c50ba8 100644
 --- a/src/tf1/tf1_engine.cpp
 +++ b/src/tf1/tf1_engine.cpp
-@@ -782,5 +782,65 @@ void Tf1Engine::ReportLoss() const {
+@@ -782,5 +782,71 @@ void Tf1Engine::ReportLoss() const {
    fflush(stdout);
  }
  
@@ -3851,8 +3851,10 @@ index 00ae038..7d333c2 100644
 +bool Tf1Engine::CheckpointSave(ckpt::Writer* w) const {
 +  if (!w->WriteTag(ckpt::TAG_TF1)) return false;
 +  const auto* p = impl_;
++  uint8_t ppmd_swapped = (p->ppmd_cur.p == p->ppmd_v[1]) ? 1 : 0;
++  fprintf(stderr, "[CMX_CKPT] Tf1Save: ppmd_swapped=%d\n", (int)ppmd_swapped); fflush(stderr);
 +  if (!w->WritePod(p->probs_v) || !w->WritePod(p->tf_out_v) || !w->WritePod(p->half_v) ||
-+      !w->WritePod(p->ppmd_v) || !w->WritePod(p->ppmd_prev_gueltig) ||
++      !w->WritePod(p->ppmd_v) || !w->WritePod(ppmd_swapped) || !w->WritePod(p->ppmd_prev_gueltig) ||
 +      !w->WritePod(p->ppmd_erster_schritt) || !w->WritePod(p->window) ||
 +      !w->WritePod(p->sep_len) || !w->WritePod(p->article_tokens) ||
 +      !w->WritePod(p->doc_begun) || !w->WritePod(p->ta_doc_auf) ||
@@ -3878,8 +3880,9 @@ index 00ae038..7d333c2 100644
 +bool Tf1Engine::CheckpointLoad(ckpt::Reader* r) {
 +  if (!r->ExpectTag(ckpt::TAG_TF1)) return false;
 +  auto* p = impl_;
++  uint8_t ppmd_swapped = 0;
 +  if (!r->ReadPod(&p->probs_v) || !r->ReadPod(&p->tf_out_v) || !r->ReadPod(&p->half_v) ||
-+      !r->ReadPod(&p->ppmd_v) || !r->ReadPod(&p->ppmd_prev_gueltig) ||
++      !r->ReadPod(&p->ppmd_v) || !r->ReadPod(&ppmd_swapped) || !r->ReadPod(&p->ppmd_prev_gueltig) ||
 +      !r->ReadPod(&p->ppmd_erster_schritt) || !r->ReadPod(&p->window) ||
 +      !r->ReadPod(&p->sep_len) || !r->ReadPod(&p->article_tokens) ||
 +      !r->ReadPod(&p->doc_begun) || !r->ReadPod(&p->ta_doc_auf) ||
@@ -3896,6 +3899,9 @@ index 00ae038..7d333c2 100644
 +      !r->ReadPod(&p->m_have) || !r->ReadPod(&p->m_prev_hot) || !r->ReadPod(&p->m_positions) ||
 +      !r->ReadPod(&p->m_sentinel) || !r->ReadPod(&p->m_missing) || !r->ReadPod(&p->m_hits) ||
 +      !r->ReadPod(&p->m_hit_base) || !r->ReadPod(&p->m_class_hist)) return false;
++  p->ppmd_cur.p = ppmd_swapped ? p->ppmd_v[1] : p->ppmd_v[0];
++  p->ppmd_prev.p = ppmd_swapped ? p->ppmd_v[0] : p->ppmd_v[1];
++  fprintf(stderr, "[CMX_CKPT] Tf1Load: ppmd_swapped=%d\n", (int)ppmd_swapped); fflush(stderr);
 +  fprintf(stderr, "[CMX_CKPT] Tf1Load: opt\n"); fflush(stderr);
 +  if (p->opt && !p->opt->CheckpointLoad(r)) return false;
 +  fprintf(stderr, "[CMX_CKPT] Tf1Load: z3\n"); fflush(stderr);
@@ -3988,10 +3994,37 @@ index 7906092..e0ce393 100644
    Params p_;
    bool arm_[kZoneCount];
 diff --git a/src/tf1/tf1_prompt.cpp b/src/tf1/tf1_prompt.cpp
-index 5a0f1f0..742a8fd 100644
+index 5a0f1f0..480e5f2 100644
 --- a/src/tf1/tf1_prompt.cpp
 +++ b/src/tf1/tf1_prompt.cpp
-@@ -677,5 +677,29 @@ bool CoderPrompt::TakePost(const unsigned char** toks, int* n) {
+@@ -21,6 +21,12 @@ static_assert(!6 || tf_z3::kEndeKlasse != 6,
+ #include <string.h>
+ 
+ namespace tf_prompt {
++#if CMX_CHECKPOINT
++namespace {
++long long g_rech_seite = -1;
++bool g_rech_zensus = false;
++}
++#endif
+ 
+ // ---- grammar --------------------------------------------------------------
+ static const unsigned char kTitleEnd[1] =
+@@ -487,8 +493,13 @@ void CoderPrompt::Observe(unsigned char token, bool piece_end) {
+   }
+ 
+   {
++#if CMX_CHECKPOINT
++    long long& rech_seite = g_rech_seite;
++    bool& rech_zensus = g_rech_zensus;
++#else
+     static long long rech_seite = -1;
+     static bool rech_zensus = false;
++#endif
+     if (article_start_ != rech_seite) {
+       rech_seite = article_start_;
+       rech_zensus = census_title::Kontext(page_ + (0)) != nullptr;
+@@ -677,5 +688,31 @@ bool CoderPrompt::TakePost(const unsigned char** toks, int* n) {
  void CoderPrompt::Report() const {
  }
  
@@ -4005,7 +4038,8 @@ index 5a0f1f0..742a8fd 100644
 +         w->WritePod(fed_) && w->WritePod(piece_rest_) && w->WritePod(a2_count_) &&
 +         w->WritePod(tail_) && w->WritePod(no_prompt_) && w->WritePod(redir_now_) &&
 +         w->WritePod(redir_last_) && w->WritePod(rd_open_) && w->WritePod(rd_take_) &&
-+         w->WriteVec(doc_) && w->WritePod(st_);
++         w->WriteVec(doc_) && w->WritePod(st_) &&
++         w->WritePod(g_rech_seite) && w->WritePod(g_rech_zensus);
 +}
 +bool CoderPrompt::CheckpointLoad(ckpt::Reader* r) {
 +  char* pod_s = reinterpret_cast<char*>(&pos_);
@@ -4016,7 +4050,8 @@ index 5a0f1f0..742a8fd 100644
 +         r->ReadPod(&fed_) && r->ReadPod(&piece_rest_) && r->ReadPod(&a2_count_) &&
 +         r->ReadPod(&tail_) && r->ReadPod(&no_prompt_) && r->ReadPod(&redir_now_) &&
 +         r->ReadPod(&redir_last_) && r->ReadPod(&rd_open_) && r->ReadPod(&rd_take_) &&
-+         r->ReadVec(&doc_) && r->ReadPod(&st_);
++         r->ReadVec(&doc_) && r->ReadPod(&st_) &&
++         r->ReadPod(&g_rech_seite) && r->ReadPod(&g_rech_zensus);
 +}
 +#endif
  }  // namespace tf_prompt

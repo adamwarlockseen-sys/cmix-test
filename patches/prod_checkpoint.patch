@@ -553,10 +553,10 @@ index 71de057..db066f0 100644
  
 diff --git a/src/checkpoint.cpp b/src/checkpoint.cpp
 new file mode 100644
-index 0000000..775dadc
+index 0000000..3ac4d0f
 --- /dev/null
 +++ b/src/checkpoint.cpp
-@@ -0,0 +1,544 @@
+@@ -0,0 +1,545 @@
 +#include "checkpoint.h"
 +
 +#if CMX_CHECKPOINT
@@ -575,6 +575,7 @@ index 0000000..775dadc
 +Sha256* g_lookahead_sha = nullptr;
 +bool g_zero_holes_on_read = false;
 +uint64_t g_lk_bits = 0;
++int g_lk_m1dbg_n = 0;
 +uint64_t g_lk_fnv = 1469598103934665603ULL;
 +uint64_t g_lk_h[5] = {0};
 +uint32_t g_lk_first[8] = {0};
@@ -1103,10 +1104,10 @@ index 0000000..775dadc
 +#endif  // CMX_CHECKPOINT
 diff --git a/src/checkpoint.h b/src/checkpoint.h
 new file mode 100644
-index 0000000..f0e21a3
+index 0000000..bc31d71
 --- /dev/null
 +++ b/src/checkpoint.h
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,212 @@
 +#ifndef CMX_CHECKPOINT_H_
 +#define CMX_CHECKPOINT_H_
 +
@@ -1284,11 +1285,13 @@ index 0000000..f0e21a3
 +extern bool g_zero_holes_on_read;
 +
 +extern uint64_t g_lk_bits;
++extern int g_lk_m1dbg_n;
 +extern uint64_t g_lk_fnv;
 +extern uint64_t g_lk_h[5];
 +extern uint32_t g_lk_first[8];
 +inline void LookaheadResetTrace() {
 +  g_lk_bits = 0;
++  g_lk_m1dbg_n = 0;
 +  g_lk_fnv = 1469598103934665603ULL;
 +  for (int i = 0; i < 5; ++i) g_lk_h[i] = 0;
 +  for (int i = 0; i < 8; ++i) g_lk_first[i] = 0;
@@ -2863,10 +2866,10 @@ index 38060b2..4dc955b 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index e2af0ed..c6a90d3 100644
+index e2af0ed..0dfff09 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
-@@ -618,7 +618,24 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
+@@ -618,7 +618,25 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
    FwSetStage1();
    SemSetStage1();
  
@@ -2875,7 +2878,8 @@ index e2af0ed..c6a90d3 100644
 +  const float ck_ktx = KtxAddMix();
 +  const float m1raw = MxsBayMix(ck_m1_0 + ck_ktx);
 +#if CMX_CHECKPOINT
-+  if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 4) {
++  if (ckpt::g_lookahead_active && ckpt::g_lk_m1dbg_n < 3) {
++    ++ckpt::g_lk_m1dbg_n;
 +    float ck_m0s = 0.0f;
 +    for (unsigned int ci = 0; ci < mixer_0_.size(); ++ci) ck_m0s += layers_[1].Inputs()[ci];
 +    const unsigned cn0 = (unsigned)mixer_0_.size();
@@ -2892,7 +2896,7 @@ index e2af0ed..c6a90d3 100644
    end_z_ = m1raw;
    bitl_stage1_ = &layers_[1].Inputs()[0];
    bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
-@@ -1855,3 +1872,118 @@ void Predictor::Pretrain(int bit) {
+@@ -1855,3 +1873,118 @@ void Predictor::Pretrain(int bit) {
    }
  }
  

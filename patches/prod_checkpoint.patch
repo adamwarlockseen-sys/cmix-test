@@ -2845,10 +2845,33 @@ index 38060b2..4dc955b 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index e2af0ed..4229d61 100644
+index e2af0ed..a9307cd 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
-@@ -1855,3 +1855,116 @@ void Predictor::Pretrain(int bit) {
+@@ -618,7 +618,21 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
+   FwSetStage1();
+   SemSetStage1();
+ 
+-  const float m1raw = MxsBayMix(mixer_1_[0].Mix() + KtxAddMix());
++  const float ck_m1_0 = mixer_1_[0].Mix();
++  const float ck_ktx = KtxAddMix();
++  const float m1raw = MxsBayMix(ck_m1_0 + ck_ktx);
++#if CMX_CHECKPOINT
++  if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 4) {
++    float ck_m0s = 0.0f;
++    for (unsigned int ci = 0; ci < mixer_0_.size(); ++ci) ck_m0s += layers_[1].Inputs()[ci];
++    const unsigned cn0 = (unsigned)mixer_0_.size();
++    const float* cs1 = &layers_[1].Inputs()[0];
++    fprintf(stderr, "[CMX_CKPT] m1dbg b=%llu m1_0=%.6g ktx=%.6g m1raw=%.6g m0s=%.6g fx=%.6g tf=%.6g fw=%.6g ppm=%.6g\n",
++            (unsigned long long)ckpt::g_lk_bits, (double)ck_m1_0, (double)ck_ktx, (double)m1raw,
++            (double)ck_m0s, (double)cs1[cn0], (double)cs1[cn0 + 1], (double)cs1[cn0 + 2],
++            (double)layers_[0].Inputs()[mxs_ppmd_ix_]);
++  }
++#endif
+   end_z_ = m1raw;
+   bitl_stage1_ = &layers_[1].Inputs()[0];
+   bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
+@@ -1855,3 +1869,116 @@ void Predictor::Pretrain(int bit) {
    }
  }
  

@@ -2866,7 +2866,7 @@ index 38060b2..4dc955b 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index e2af0ed..cd4a714 100644
+index e2af0ed..5d83961 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
 @@ -618,7 +618,57 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
@@ -2878,7 +2878,7 @@ index e2af0ed..cd4a714 100644
 +  const float ck_ktx = KtxAddMix();
 +  const float m1raw = MxsBayMix(ck_m1_0 + ck_ktx);
 +#if CMX_CHECKPOINT
-+  if (ckpt::g_lookahead_active && ckpt::g_lk_m1dbg_n < 3) {
++  if (ckpt::g_lookahead_active && ckpt::g_lk_m1dbg_n < 12) {
 +    ++ckpt::g_lk_m1dbg_n;
 +    float ck_m0s = 0.0f;
 +    for (unsigned int ci = 0; ci < mixer_0_.size(); ++ci) ck_m0s += layers_[1].Inputs()[ci];

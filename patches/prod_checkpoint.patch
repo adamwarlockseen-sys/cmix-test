@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..e446c7b 100644
+index d9a92d0..53aeee0 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,20 @@ bool s45_first = true;
@@ -2079,7 +2079,7 @@ index d9a92d0..e446c7b 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -6236,3 +6264,382 @@ void FXCM::PredictHalf() {
+@@ -6236,3 +6264,411 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }
@@ -2251,8 +2251,36 @@ index d9a92d0..e446c7b 100644
 +
 +}  // namespace
 +
++#if CMX_CHECKPOINT
++static uint64_t CkptHashBuf(const void* p, size_t n) {
++  const uint8_t* b = static_cast<const uint8_t*>(p);
++  uint64_t h = 1469598103934665603ULL;
++  for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ULL; }
++  return h;
++}
++static void CkptDumpCM3(const char* tag) {
++  const auto& m = cmC2[0];
++  uint64_t h_ts = m.ts ? CkptHashBuf(m.ts, 256 * sizeof(U32)) : 0;
++  uint64_t h_st1 = m.st1 ? CkptHashBuf(m.st1, 4096 * sizeof(short)) : 0;
++  uint64_t h_st2 = m.st2 ? CkptHashBuf(m.st2, 4096 * sizeof(short)) : 0;
++  uint64_t h_st32 = m.st32 ? CkptHashBuf(m.st32, 256 * sizeof(short)) : 0;
++  uint64_t h_cxt = CkptHashBuf(m.cxt, sizeof(m.cxt));
++  uint64_t h_cxtn = CkptHashBuf(m.cxtn, sizeof(m.cxtn));
++  fprintf(stderr, "[CMX_CKPT] cm3dbg(%s): na=%zu cn=%d sti=%d mask=%u sm=%llx,%llx,%llx,%llx ts=%llx st1=%llx st2=%llx st32=%llx cxt=%llx cxtn=%llx ts0=%u ts1=%u cp0off=%lld\n",
++          tag, g_ckpt_allocs.size(), m.cn, m.sti, (unsigned)m.cxtMask,
++          (unsigned long long)m.stimask[0], (unsigned long long)m.stimask[1],
++          (unsigned long long)m.stimask[2], (unsigned long long)m.stimask[3],
++          (unsigned long long)h_ts, (unsigned long long)h_st1,
++          (unsigned long long)h_st2, (unsigned long long)h_st32,
++          (unsigned long long)h_cxt, (unsigned long long)h_cxtn,
++          m.ts ? m.ts[0] : 0u, m.ts ? m.ts[1] : 0u,
++          m.cp0[0] ? (long long)(m.cp0[0] - reinterpret_cast<const U8*>(m.t)) : -1LL);
++  fflush(stderr);
++}
++#endif
 +bool CkptSaveAll(ckpt::Writer* w) {
 +  if (!w->WriteTag(ckpt::TAG_FXCM)) return false;
++  CkptDumpCM3("save");
 +  uint64_t na = static_cast<uint64_t>(g_ckpt_allocs.size());
 +  if (!w->WritePod(na)) return false;
 +  for (const auto& e : g_ckpt_allocs) {
@@ -2399,6 +2427,7 @@ index d9a92d0..e446c7b 100644
 +  if (!LoadStm(r, &maps1) || !LoadStm(r, &maps2)) return false;
 +  if (!LoadWordPtr(r, &cWord) || !LoadWordPtr(r, &pWord) || !LoadWordPtr(r, &simiwor)) return false;
 +  if (!LoadArrPtrOff(r, mhashtable, &mhptr)) return false;
++  CkptDumpCM3("load");
 +  return r->ReadPod(&wrtcxt) && r->ReadPod(&x) && r->ReadPod(&prediction_index) &&
 +         r->ReadPod(&active_prediction_count) && r->ReadPod(&model_prediction_present) &&
 +         r->ReadPod(&s45_have_pred) && r->ReadPod(&s45_first) &&

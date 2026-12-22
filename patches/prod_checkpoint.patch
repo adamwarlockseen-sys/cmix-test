@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..53aeee0 100644
+index d9a92d0..6ee1e75 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,20 @@ bool s45_first = true;
@@ -2079,7 +2079,38 @@ index d9a92d0..53aeee0 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -6236,3 +6264,411 @@ void FXCM::PredictHalf() {
+@@ -5712,7 +5740,30 @@ GLUE_ATTR int modelPrediction() {
+     // Order X
+     ordX=0;
+     if (cmC2[0].cxtMask) ordX=2;
++#if CMX_CHECKPOINT
++    const int _c3_nc0 = x.mxInputs1.ncount;
++#endif
+     ordX=ordX+cmC2[0].mix();
++#if CMX_CHECKPOINT
++    if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 100) {
++      static uint64_t _c3_row[10];
++      uint64_t _h = 1469598103934665603ULL;
++      for (int _k = _c3_nc0; _k < x.mxInputs1.ncount; ++_k) {
++        uint32_t _v = static_cast<uint32_t>(x.mxInputs1.n[_k]);
++        _h ^= _v; _h *= 1099511628211ULL;
++      }
++      _h ^= static_cast<uint32_t>(ordX); _h *= 1099511628211ULL;
++      _h ^= static_cast<uint32_t>(cmC2[0].sti); _h *= 1099511628211ULL;
++      int _bi = static_cast<int>(ckpt::g_lk_bits);
++      _c3_row[_bi % 10] = _h;
++      if ((_bi % 10) == 9) {
++        fprintf(stderr, "[CMX_CKPT] c3b %d-%d:", _bi - 9, _bi);
++        for (int _j = 0; _j < 10; ++_j) fprintf(stderr, " %llx", (unsigned long long)_c3_row[_j]);
++        fprintf(stderr, "\n");
++        fflush(stderr);
++      }
++    }
++#endif
+     if (ordX==3) ordX=2; // low max 2
+     ordX=ordX+cmC2[1].mix();
+     ordX=ordX+cmC2[2].mix();
+@@ -6236,3 +6287,421 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }
@@ -2266,15 +2297,25 @@ index d9a92d0..53aeee0 100644
 +  uint64_t h_st32 = m.st32 ? CkptHashBuf(m.st32, 256 * sizeof(short)) : 0;
 +  uint64_t h_cxt = CkptHashBuf(m.cxt, sizeof(m.cxt));
 +  uint64_t h_cxtn = CkptHashBuf(m.cxtn, sizeof(m.cxtn));
-+  fprintf(stderr, "[CMX_CKPT] cm3dbg(%s): na=%zu cn=%d sti=%d mask=%u sm=%llx,%llx,%llx,%llx ts=%llx st1=%llx st2=%llx st32=%llx cxt=%llx cxtn=%llx ts0=%u ts1=%u cp0off=%lld\n",
++  uint64_t h_t = m.t ? CkptHashBuf(m.t, static_cast<size_t>(m.tmask + 1) * sizeof(m.t[0])) : 0;
++  uint64_t h_allts = 1469598103934665603ULL;
++  for (int k = 0; k < 21; ++k) {
++    if (cmC2[k].ts) {
++      uint64_t hk = CkptHashBuf(cmC2[k].ts, 256 * sizeof(U32));
++      h_allts ^= hk; h_allts *= 1099511628211ULL;
++    }
++  }
++  auto off = [&](const U8* q) -> long long {
++    return q ? (long long)(q - reinterpret_cast<const U8*>(m.t)) : -1LL;
++  };
++  fprintf(stderr, "[CMX_CKPT] cm3dbg(%s): na=%zu cn=%d sti=%d mask=%u ts=%llx allts=%llx th=%llx st1=%llx st2=%llx st32=%llx cxt=%llx cxtn=%llx cp=%lld,%lld,%lld cp0=%lld,%lld,%lld rp=%lld,%lld,%lld\n",
 +          tag, g_ckpt_allocs.size(), m.cn, m.sti, (unsigned)m.cxtMask,
-+          (unsigned long long)m.stimask[0], (unsigned long long)m.stimask[1],
-+          (unsigned long long)m.stimask[2], (unsigned long long)m.stimask[3],
-+          (unsigned long long)h_ts, (unsigned long long)h_st1,
-+          (unsigned long long)h_st2, (unsigned long long)h_st32,
++          (unsigned long long)h_ts, (unsigned long long)h_allts, (unsigned long long)h_t,
++          (unsigned long long)h_st1, (unsigned long long)h_st2, (unsigned long long)h_st32,
 +          (unsigned long long)h_cxt, (unsigned long long)h_cxtn,
-+          m.ts ? m.ts[0] : 0u, m.ts ? m.ts[1] : 0u,
-+          m.cp0[0] ? (long long)(m.cp0[0] - reinterpret_cast<const U8*>(m.t)) : -1LL);
++          off(m.cp[0]), off(m.cp[1]), off(m.cp[2]),
++          off(m.cp0[0]), off(m.cp0[1]), off(m.cp0[2]),
++          off(m.runp[0]), off(m.runp[1]), off(m.runp[2]));
 +  fflush(stderr);
 +}
 +#endif

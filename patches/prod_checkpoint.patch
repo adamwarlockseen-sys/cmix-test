@@ -3076,7 +3076,7 @@ index 4baa604..53f27e2 100644
   private:
    void SemInit();
 diff --git a/src/runner.cpp b/src/runner.cpp
-index 4f9ee4a..7fe63ed 100644
+index 4f9ee4a..c1e7067 100644
 --- a/src/runner.cpp
 +++ b/src/runner.cpp
 @@ -7,6 +7,16 @@
@@ -3096,7 +3096,7 @@ index 4f9ee4a..7fe63ed 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -575,6 +585,590 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -575,6 +585,614 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -3288,9 +3288,33 @@ index 4f9ee4a..7fe63ed 100644
 +      !ts_progress::aut.CheckpointLoad(r) ||
 +      !census_block::aut.CheckpointLoad(r) ||
 +      !alias_table::tab.CheckpointLoad(r) ||
-+      !alias_table::Syn().CheckpointLoad(r) ||
-+      !r->ReadPod(&computed_values::aut) ||
-+      !read_str(&census_title::zusatz) ||
++      !alias_table::Syn().CheckpointLoad(r)) return false;
++  {
++    unsigned char* saved_cv_wt = computed_values::aut.wt_;
++    uint32_t* saved_cv_wo = computed_values::aut.wo_;
++    uint32_t saved_cv_wn = computed_values::aut.wn_;
++    if (!r->ReadPod(&computed_values::aut)) return false;
++    if (saved_cv_wt && saved_cv_wo) {
++      computed_values::aut.wt_ = saved_cv_wt;
++      computed_values::aut.wo_ = saved_cv_wo;
++      computed_values::aut.wn_ = saved_cv_wn;
++    } else {
++      uint32_t old_wn = computed_values::aut.wn_;
++      long long old_seite = computed_values::aut.seite_;
++      int old_komp_u = computed_values::aut.komp_u_;
++      int old_kw = computed_values::aut.kw_;
++      computed_values::aut.wt_ = nullptr;
++      computed_values::aut.wo_ = nullptr;
++      computed_values::aut.wn_ = 0;
++      if (old_wn > 0) {
++        computed_values::aut.Laden();
++        computed_values::aut.seite_ = old_seite;
++        computed_values::aut.komp_u_ = old_komp_u;
++        computed_values::aut.kw_ = old_kw;
++      }
++    }
++  }
++  if (!read_str(&census_title::zusatz) ||
 +      !r->ReadVec(&census_title::seiten) ||
 +      !read_svec(&census_title::line_buf) ||
 +      !read_svec(&census_title::kontext) ||
@@ -3687,7 +3711,7 @@ index 4f9ee4a..7fe63ed 100644
  void Compress(unsigned long long input_bytes, FILE* is,
      FILE* os, unsigned long long* output_bytes, Predictor* p) {
    Encoder e(os, p);
-@@ -588,12 +1182,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
+@@ -588,12 +1206,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
    const size_t buffer_size = sizeof buffer;
    unsigned long long pos = 0;
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -3712,7 +3736,7 @@ index 4f9ee4a..7fe63ed 100644
        unsigned char c = static_cast<unsigned char>(buffer[i]);
        p->SemByteStart(sem_pb);
        sem_pb = c;
-@@ -666,7 +1272,20 @@ void Decompress(unsigned long long output_length, FILE* is,
+@@ -666,7 +1296,20 @@ void Decompress(unsigned long long output_length, FILE* is,
    unsigned long long prog_left = 1;
    ClearOutput();
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -3734,7 +3758,7 @@ index 4f9ee4a..7fe63ed 100644
      int byte = 1;
      p->SemByteStart(sem_pb);
      const int zw = p->Tf1ZwangByte();
-@@ -733,7 +1352,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
+@@ -733,7 +1376,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
      unsigned long long* input_bytes, unsigned long long* output_bytes) {
    FILE* data_in = fopen(input_path.c_str(), "rb");
    if (!data_in) return false;
@@ -3749,7 +3773,7 @@ index 4f9ee4a..7fe63ed 100644
    if (!data_out) return false;
    fseek(data_in, 0L, SEEK_END);
    *input_bytes = ftell(data_in);
-@@ -800,7 +1426,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -800,7 +1450,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    FILE* temp_in = fopen(temp_path.c_str(), "rb");
    if (!temp_in) return false;
  
@@ -3764,7 +3788,7 @@ index 4f9ee4a..7fe63ed 100644
    if (!data_out) return false;
  
    fseek(temp_in, 0L, SEEK_END);
-@@ -812,7 +1445,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -812,7 +1469,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    vocab_frozen::g_aux = true;
  #endif
    vocab_frozen::FillVocab(&vocab);
@@ -3776,7 +3800,7 @@ index 4f9ee4a..7fe63ed 100644
  
    dict_article::strom = temp_bytes;
    dict_article::wrt = dictionary != NULL;
-@@ -852,7 +1489,14 @@ bool RunDecompression(const std::string& input_path,
+@@ -852,7 +1513,14 @@ bool RunDecompression(const std::string& input_path,
      Predictor p(vocab);
      HUGEPAGE_COLLAPSE("d-init");
  
@@ -3791,7 +3815,7 @@ index 4f9ee4a..7fe63ed 100644
      if (!temp_out) return false;
  
      console_progress::PhaseEnd();   // "pretraining ..." ends here
-@@ -955,6 +1599,9 @@ int main(int argc, char** argv) {
+@@ -955,6 +1623,9 @@ int main(int argc, char** argv) {
      return Help();
    }
  #endif

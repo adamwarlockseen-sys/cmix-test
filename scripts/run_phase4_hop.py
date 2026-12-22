@@ -108,7 +108,8 @@ def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path
     wall_s = time.monotonic() - t0
     if ret != 0:
         if log_path.exists():
-            print(log_path.read_text(errors="replace")[-4000:], flush=True)
+            _lt = log_path.read_text(errors="replace")
+            print(_lt if len(_lt) <= 12000 else (_lt[:4000] + "\n...[TRUNC]...\n" + _lt[-8000:]), flush=True)
         subprocess.run(["ls", "-la", str(cwd)], check=False)
         if ret < 0 or ret >= 128:
             gdb_cmd = ["gdb", "-batch", "-ex", f"run {' '.join(cmd[1:])}", "-ex", "bt", "-ex", "info registers", str(cmd[0])]
@@ -230,7 +231,8 @@ def main():
             raise SystemExit(f"Decode hash/size mismatch! got {dec_bytes}B {dec_sha}")
     else:
         if log_path.exists():
-            print(log_path.read_text(errors="replace")[-4000:], flush=True)
+            _lt = log_path.read_text(errors="replace")
+            print(_lt if len(_lt) <= 12000 else (_lt[:4000] + "\n...[TRUNC]...\n" + _lt[-8000:]), flush=True)
         subprocess.run(["ls", "-la", str(work)], check=False)
         raise SystemExit("Neither checkpoint nor final output was produced")
 

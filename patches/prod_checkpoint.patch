@@ -2866,10 +2866,10 @@ index 38060b2..4dc955b 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index e2af0ed..0dfff09 100644
+index e2af0ed..cd4a714 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
-@@ -618,7 +618,25 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
+@@ -618,7 +618,57 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
    FwSetStage1();
    SemSetStage1();
  
@@ -2887,16 +2887,48 @@ index e2af0ed..0dfff09 100644
 +    unsigned long long c0=0,s0=0,c1=0,s1=0; size_t z0=0,z1=0; const void *wp0=nullptr,*wp1=nullptr; float w00=0,w01=0,w10=0,w11=0;
 +    mixer_1_[0].CkptDiag(&c0,&s0,&z0,&wp0,&w00,&w01);
 +    mixer_1_[mix_select::kIa].CkptDiag(&c1,&s1,&z1,&wp1,&w10,&w11);
++    auto ck_h = [&](unsigned lo, unsigned hi) -> unsigned long long {
++      unsigned long long h = 1469598103934665603ULL;
++      const float* arr = &layers_[0].Inputs()[0];
++      for (unsigned k = lo; k < hi; ++k) {
++        unsigned int u = 0; memcpy(&u, &arr[k], 4);
++        h ^= u; h *= 1099511628211ULL;
++      }
++      return h;
++    };
++    unsigned l0_fx = (unsigned)(fxcm_model_index + 1);
++    unsigned l0_dir = l0_fx + (unsigned)direct_models_.size();
++    unsigned l0_mat = l0_dir + (unsigned)match_models_.size();
++    unsigned l0_gr = l0_mat + 1;
++    unsigned l0_ins = l0_gr + (unsigned)indirect_ns_models_.size();
++    unsigned l0_ir = l0_ins + (unsigned)indirect_r_models_.size();
++    unsigned long long hm0 = 1469598103934665603ULL;
++    for (unsigned ci = 0; ci < cn0; ++ci) {
++      unsigned int u = 0; memcpy(&u, &cs1[ci], 4);
++      hm0 ^= u; hm0 *= 1099511628211ULL;
++    }
 +    fprintf(stderr, "[CMX_CKPT] m1dbg b=%llu m1_0=%.6g ktx=%.6g m1raw=%.6g m0s=%.6g m0=[c=%llu s=%llu n=%zu w=%.4g,%.4g] m1=[c=%llu s=%llu n=%zu w=%.4g,%.4g] samew=%d\n",
 +            (unsigned long long)ckpt::g_lk_bits, (double)ck_m1_0, (double)ck_ktx, (double)m1raw, (double)ck_m0s,
 +            c0, s0, z0, (double)w00, (double)w01,
 +            c1, s1, z1, (double)w10, (double)w11, (int)(wp0 == wp1));
++    fprintf(stderr, "[CMX_CKPT] l0dbg b=%llu fx=%llx idex=%.4g dir=%llx mat=%llx gr=%.4g ins=%llx ir=%llx ppm=%.4g tf=%.4g wl=%.4g fw=%.4g sem=%.4g m0h=%llx\n",
++            (unsigned long long)ckpt::g_lk_bits,
++            ck_h(0, l0_fx), (double)layers_[0].Inputs()[fxcm_model_index - 1],
++            ck_h(l0_fx, l0_dir), ck_h(l0_dir, l0_mat),
++            (double)layers_[0].Inputs()[l0_mat],
++            ck_h(l0_gr, l0_ins), ck_h(l0_ins, l0_ir),
++            (double)layers_[0].Inputs()[mxs_ppmd_ix_],
++            (double)layers_[0].Inputs()[tf1_slot_index],
++            (double)layers_[0].Inputs()[tf1_slot_index + 1],
++            (double)layers_[0].Inputs()[tf1_slot_index + 2],
++            (double)layers_[0].Inputs()[tf1_slot_index + 3],
++            hm0);
 +  }
 +#endif
    end_z_ = m1raw;
    bitl_stage1_ = &layers_[1].Inputs()[0];
    bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
-@@ -1855,3 +1873,118 @@ void Predictor::Pretrain(int bit) {
+@@ -1855,3 +1905,118 @@ void Predictor::Pretrain(int bit) {
    }
  }
  

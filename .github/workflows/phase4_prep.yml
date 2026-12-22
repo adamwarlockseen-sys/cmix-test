@@ -74,6 +74,7 @@ jobs:
           CMX_CHECKPOINT=1 bash build_and_construct_comp.sh
           cp -f run/cmix /mnt/work/prep/comp9_ckpt
           cp -f run/cmix_orig /mnt/work/prep/cmix_orig_ckpt
+          cp -f cmix.unpacked.map /mnt/work/prep/cmix_ckpt.map || true
 
       - name: Upload Phase 4 build artifacts and enwik9 to Hugging Face
         env:
@@ -93,7 +94,7 @@ jobs:
 
           manifest = {}
           api = HfApi(token=os.environ["HF_TOKEN"])
-          for name in ["comp9_clean", "cmix_orig_clean", "comp9_ckpt", "cmix_orig_ckpt", "enwik9"]:
+          for name in ["comp9_clean", "cmix_orig_clean", "comp9_ckpt", "cmix_orig_ckpt", "cmix_ckpt.map", "enwik9"]:
               p = prep / name
               manifest[name] = {"bytes": p.stat().st_size, "sha256": sha(p)}
               api.upload_file(

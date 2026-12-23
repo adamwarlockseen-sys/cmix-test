@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..6ee1e75 100644
+index d9a92d0..f0f1584 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,20 @@ bool s45_first = true;
@@ -2079,7 +2079,7 @@ index d9a92d0..6ee1e75 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -5712,7 +5740,30 @@ GLUE_ATTR int modelPrediction() {
+@@ -5712,52 +5740,112 @@ GLUE_ATTR int modelPrediction() {
      // Order X
      ordX=0;
      if (cmC2[0].cxtMask) ordX=2;
@@ -2108,9 +2108,130 @@ index d9a92d0..6ee1e75 100644
 +    }
 +#endif
      if (ordX==3) ordX=2; // low max 2
-     ordX=ordX+cmC2[1].mix();
-     ordX=ordX+cmC2[2].mix();
-@@ -6236,3 +6287,421 @@ void FXCM::PredictHalf() {
+-    ordX=ordX+cmC2[1].mix();
+-    ordX=ordX+cmC2[2].mix();
+-    ordX=ordX+cmC2[3].mix();
+-    ordW=cmC2[4].mix();
+-    ordW=ordW+cmC2[5].mix();
++#if CMX_CHECKPOINT
++    const bool _fxm_on = ckpt::g_lookahead_active && (ckpt::g_lk_bits == 21 || ckpt::g_lk_bits == 29);
++    auto _fxm_hash = [&](int a, int b) -> uint64_t {
++        uint64_t hh = 1469598103934665603ULL;
++        for (int k = a; k < b; ++k) {
++            hh ^= static_cast<uint32_t>(x.mxInputs1.n[k]);
++            hh *= 1099511628211ULL;
++        }
++        return hh;
++    };
++    #define FXM_CALL(lbl, expr, obj) do { \
++        int _a = x.mxInputs1.ncount; \
++        (expr); \
++        if (_fxm_on) { \
++            int _b = x.mxInputs1.ncount; \
++            fprintf(stderr, "[CMX_CKPT] fxm b=%llu %s %d..%d h=%llx cn=%d m=%u c0=%x\n", \
++                (unsigned long long)ckpt::g_lk_bits, (lbl), _a, _b, \
++                (unsigned long long)_fxm_hash(_a, _b), (obj).cn, (unsigned)(obj).cxtMask, (unsigned)(obj).cxt[0]); \
++        } \
++    } while(0)
++#else
++    #define FXM_CALL(lbl, expr, obj) do { (expr); } while(0)
++#endif
++    FXM_CALL("C2[1]", ordX=ordX+cmC2[1].mix(), cmC2[1]);
++    FXM_CALL("C2[2]", ordX=ordX+cmC2[2].mix(), cmC2[2]);
++    FXM_CALL("C2[3]", ordX=ordX+cmC2[3].mix(), cmC2[3]);
++    FXM_CALL("C2[4]", ordW=cmC2[4].mix(), cmC2[4]);
++    FXM_CALL("C2[5]", ordW=ordW+cmC2[5].mix(), cmC2[5]);
+     if (ordW>3) ordW=3;
+-    cmC2[6].mix();
+-    cmC2[7].mix();
+-    cmC2[8].mix();
+-    cmC4[0].mix();
+-    cmC4[1].mix();
+-    cmC4[2].mix();
+-    cmC4[4].mix();
+-    int ordP=cmC[0].mix();
+-    cmC[2].mix();
+-    cmC4[3].mix();
+-    cmC2[9].mix();
+-    cmC2[10].mix();
+-    cmC2[11].mix();
+-    cmC2[12].mix();
++    FXM_CALL("C2[6]", cmC2[6].mix(), cmC2[6]);
++    FXM_CALL("C2[7]", cmC2[7].mix(), cmC2[7]);
++    FXM_CALL("C2[8]", cmC2[8].mix(), cmC2[8]);
++    FXM_CALL("C4[0]", cmC4[0].mix(), cmC4[0]);
++    FXM_CALL("C4[1]", cmC4[1].mix(), cmC4[1]);
++    FXM_CALL("C4[2]", cmC4[2].mix(), cmC4[2]);
++    FXM_CALL("C4[4]", cmC4[4].mix(), cmC4[4]);
++    int ordP=0;
++    FXM_CALL("C[0]", ordP=cmC[0].mix(), cmC[0]);
++    FXM_CALL("C[2]", cmC[2].mix(), cmC[2]);
++    FXM_CALL("C4[3]", cmC4[3].mix(), cmC4[3]);
++    FXM_CALL("C2[9]", cmC2[9].mix(), cmC2[9]);
++    FXM_CALL("C2[10]", cmC2[10].mix(), cmC2[10]);
++    FXM_CALL("C2[11]", cmC2[11].mix(), cmC2[11]);
++    FXM_CALL("C2[12]", cmC2[12].mix(), cmC2[12]);
+ 
+     // Order Word
+-    ordW=ordW+cmC2[13].mix();
+-    cmC[3].mix();
+-    ordW=ordW+cmC2[14].mix();
+-
+-    cmC2[15].mix();
+-    cmC[4].mix();
+-    cmC[5].mix();
+-    cmC2[16].mix();
+-    cmC2[17].mix();
+-    cmC2[19].mix();
+-    cmC4[6].mix();
+-    cmC4[7].mix();
+-    cmC4[8].mix();
+-    cmC2[18].mix();
+-    cmC2[20].mix();
+-    cmCR[0].mix();
+-    cmCR[1].mix();
+-    cmCR[2].mix();
+-    for (int i=0;i<9;i++)
++    FXM_CALL("C2[13]", ordW=ordW+cmC2[13].mix(), cmC2[13]);
++    FXM_CALL("C[3]", cmC[3].mix(), cmC[3]);
++    FXM_CALL("C2[14]", ordW=ordW+cmC2[14].mix(), cmC2[14]);
++
++    FXM_CALL("C2[15]", cmC2[15].mix(), cmC2[15]);
++    FXM_CALL("C[4]", cmC[4].mix(), cmC[4]);
++    FXM_CALL("C[5]", cmC[5].mix(), cmC[5]);
++    FXM_CALL("C2[16]", cmC2[16].mix(), cmC2[16]);
++    FXM_CALL("C2[17]", cmC2[17].mix(), cmC2[17]);
++    FXM_CALL("C2[19]", cmC2[19].mix(), cmC2[19]);
++    FXM_CALL("C4[6]", cmC4[6].mix(), cmC4[6]);
++    FXM_CALL("C4[7]", cmC4[7].mix(), cmC4[7]);
++    FXM_CALL("C4[8]", cmC4[8].mix(), cmC4[8]);
++    FXM_CALL("C2[18]", cmC2[18].mix(), cmC2[18]);
++    FXM_CALL("C2[20]", cmC2[20].mix(), cmC2[20]);
++    FXM_CALL("CR[0]", cmCR[0].mix(), cmCR[0]);
++    FXM_CALL("CR[1]", cmCR[1].mix(), cmCR[1]);
++    FXM_CALL("CR[2]", cmCR[2].mix(), cmCR[2]);
++    for (int i=0;i<9;i++) {
++#if CMX_CHECKPOINT
++        char _lbl[16]; snprintf(_lbl, sizeof(_lbl), "cr[%d]", i);
++        FXM_CALL(_lbl, cmcr[i].mix(), cmcr[i]);
++#else
+         cmcr[i].mix();
+-    for (int i=0;i<4;i++)
++#endif
++    }
++    for (int i=0;i<4;i++) {
++#if CMX_CHECKPOINT
++        char _lbl[16]; snprintf(_lbl, sizeof(_lbl), "cr2[%d]", i);
++        FXM_CALL(_lbl, cmcr2[i].mix(), cmcr2[i]);
++#else
+         cmcr2[i].mix();
++#endif
++    }
++    #undef FXM_CALL
+     cmNum.mix();
+     cmLink.mix();
+     cmNumDate.mix();
+@@ -6236,3 +6324,421 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }

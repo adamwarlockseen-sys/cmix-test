@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Bounded Phase 4 full-enwik9 (-e / archive9) checkpoint/restore hop runner."""
+"""Bounded Phase 4 full-enwik9 (-e / archive9) checkpoint/restore hop runner.
+
+Uses the two-repo private Hugging Face layout:
+- prep repo (static, ~1 GB):     Utkarsh-X/cmix-prep-static
+- scratch repo (rolling hops):   Utkarsh-X/cmix-run-scratch
+"""
 import argparse
 import hashlib
 import json
@@ -10,6 +15,8 @@ import time
 from pathlib import Path
 
 from huggingface_hub import HfApi, hf_hub_download
+
+import hf_storage_guard as guard
 
 ENWIK9_SHA256 = "159b85351e5f76e60cbe32e04c677847a9ecba3adc79addab6f4c6c7aa3744bc"
 ENWIK9_BYTES = 1000000000
@@ -52,7 +59,7 @@ def hf_download(api: HfApi, repo_id: str, repo_path: str, local_path: Path):
             local_path.unlink()
         os.replace(src, local_path)
 
-    retry_call(_dl, f"download {repo_path}")
+    retry_call(_dl, f"download {repo_id}:{repo_path}")
 
 
 def hf_upload(api: HfApi, repo_id: str, local_path: Path, repo_path: str):
@@ -64,7 +71,7 @@ def hf_upload(api: HfApi, repo_id: str, local_path: Path, repo_path: str):
             repo_type="dataset",
         )
 
-    retry_call(_up, f"upload {repo_path}")
+    retry_call(_up, f"upload {repo_id}:{repo_path}")
 
 
 def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path, partial_path: Path):
@@ -130,23 +137,48 @@ def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", choices=["encode", "decode"], required=True)
-    ap.add_argument("--hf-repo", required=True)
+    ap.add_argument("--hf-repo", default="", help="Deprecated alias for --scratch-repo")
+    ap.add_argument("--prep-repo", default=guard.DEFAULT_PREP_REPO)
+    ap.add_argument("--scratch-repo", default=guard.DEFAULT_SCRATCH_REPO)
     ap.add_argument("--prep-prefix", default="phase4/prep")
     ap.add_argument("--archive-repo-path", default="")
     ap.add_argument("--resume-prefix", default="")
     ap.add_argument("--out-prefix", required=True)
     ap.add_argument("--wall-limit-s", type=int, default=16200)
+    ap.add_argument("--keep-hops", type=int, default=3)
     ap.add_argument("--work-dir", default="/mnt/work/run")
     args = ap.parse_args()
 
+    prep_repo = args.prep_repo
+    scratch_repo = args.scratch_repo or args.hf_repo or guard.DEFAULT_SCRATCH_REPO
+
+    token = os.environ.get("HF_TOKEN", "").strip()
+    if not token:
+        raise SystemExit("HF_TOKEN environment variable is required")
+    api = HfApi(token=token)
+
+    # Mandatory pre-flight HF storage guardrail BEFORE starting any 2h+ hop.
+    q = guard.check_quota(api, prep_repo=prep_repo, scratch_repo=scratch_repo)
+    if q["status"] == "HARD_RESET_REQUIRED":
+        print("[PHASE4] Storage over hard limit — executing safe compact_reset(keep=2)", flush=True)
+        guard.compact_reset(
+            api,
+            scratch_repo=scratch_repo,
+            active_run_prefix=args.out_prefix,
+            resume_prefix=args.resume_prefix,
+            keep=2,
+            prep_repo=prep_repo,
+        )
+    elif q["status"] == "WARN":
+        print("[PHASE4 WARN] Storage in 40-60 GB band — schedule compact reset after this batch", flush=True)
+
     work = Path(args.work_dir)
     work.mkdir(parents=True, exist_ok=True)
-    ckpt_out = work / "ckpt_out"
     ckpt_in = work / "ckpt_in"
-    ckpt_out.mkdir(parents=True, exist_ok=True)
+    ckpt_out = work / "ckpt_out"
     ckpt_in.mkdir(parents=True, exist_ok=True)
+    ckpt_out.mkdir(parents=True, exist_ok=True)
 
-    api = HfApi(token=os.environ["HF_TOKEN"])
     env = os.environ.copy()
     if args.wall_limit_s > 0:
         env["CMX_CKPT_WALL_LIMIT_S"] = str(args.wall_limit_s)
@@ -157,9 +189,9 @@ def main():
         in_path = work / "enwik9"
         partial_name = "payload.partial"
         partial_path = work / partial_name
-        hf_download(api, args.hf_repo, f"{args.prep_prefix}/comp9_ckpt", bin_path)
+        hf_download(api, prep_repo, f"{args.prep_prefix}/comp9_ckpt", bin_path)
         os.chmod(bin_path, 0o755)
-        hf_download(api, args.hf_repo, f"{args.prep_prefix}/enwik9", in_path)
+        hf_download(api, prep_repo, f"{args.prep_prefix}/enwik9", in_path)
         cmd = [str(bin_path), "-e", "enwik9", partial_name]
     else:
         arch_path = work / "archive9"
@@ -168,14 +200,14 @@ def main():
         arch_repo = args.archive_repo_path
         if not arch_repo:
             raise SystemExit("--archive-repo-path required for decode mode")
-        hf_download(api, args.hf_repo, arch_repo, arch_path)
+        hf_download(api, scratch_repo, arch_repo, arch_path)
         os.chmod(arch_path, 0o755)
         cmd = [str(arch_path)]
 
     if args.resume_prefix:
-        hf_download(api, args.hf_repo, f"{args.resume_prefix}/checkpoint.bin.zst", ckpt_in / "checkpoint.bin.zst")
-        hf_download(api, args.hf_repo, f"{args.resume_prefix}/checkpoint_manifest.json", ckpt_in / "checkpoint_manifest.json")
-        hf_download(api, args.hf_repo, f"{args.resume_prefix}/{partial_name}", partial_path)
+        hf_download(api, scratch_repo, f"{args.resume_prefix}/checkpoint.bin.zst", ckpt_in / "checkpoint.bin.zst")
+        hf_download(api, scratch_repo, f"{args.resume_prefix}/checkpoint_manifest.json", ckpt_in / "checkpoint_manifest.json")
+        hf_download(api, scratch_repo, f"{args.resume_prefix}/{partial_name}", partial_path)
         env["CMX_CKPT_RESUME_DIR"] = str(ckpt_in)
 
     log_path = work / "hop.log"
@@ -188,6 +220,8 @@ def main():
     man_file = ckpt_out / "checkpoint_manifest.json"
     summary = {
         "mode": args.mode,
+        "prep_repo": prep_repo,
+        "scratch_repo": scratch_repo,
         "wall_limit_s": args.wall_limit_s,
         "resume_prefix": args.resume_prefix,
         "out_prefix": args.out_prefix,
@@ -202,9 +236,9 @@ def main():
         summary["partial_name"] = partial_name
         summary["partial_bytes"] = partial_path.stat().st_size
         summary["partial_sha256"] = sha256_file(partial_path)
-        hf_upload(api, args.hf_repo, ckpt_file, f"{args.out_prefix}/checkpoint.bin.zst")
-        hf_upload(api, args.hf_repo, man_file, f"{args.out_prefix}/checkpoint_manifest.json")
-        hf_upload(api, args.hf_repo, partial_path, f"{args.out_prefix}/{partial_name}")
+        hf_upload(api, scratch_repo, ckpt_file, f"{args.out_prefix}/checkpoint.bin.zst")
+        hf_upload(api, scratch_repo, man_file, f"{args.out_prefix}/checkpoint_manifest.json")
+        hf_upload(api, scratch_repo, partial_path, f"{args.out_prefix}/{partial_name}")
     elif args.mode == "encode" and (work / "archive9").exists():
         arch_out = work / "archive9"
         summary["completed"] = True
@@ -213,8 +247,8 @@ def main():
         if partial_path.exists():
             summary["payload_bytes"] = partial_path.stat().st_size
             summary["payload_sha256"] = sha256_file(partial_path)
-            hf_upload(api, args.hf_repo, partial_path, f"{args.out_prefix}/payload.bin")
-        hf_upload(api, args.hf_repo, arch_out, f"{args.out_prefix}/archive9")
+            hf_upload(api, scratch_repo, partial_path, f"{args.out_prefix}/payload.bin")
+        hf_upload(api, scratch_repo, arch_out, f"{args.out_prefix}/archive9")
     elif args.mode == "decode" and (work / "enwik9_uncompressed").exists():
         dec_out = work / "enwik9_uncompressed"
         dec_bytes = dec_out.stat().st_size
@@ -227,7 +261,7 @@ def main():
         if not summary["exact_match"]:
             summary_path = work / "hop_summary.json"
             summary_path.write_text(json.dumps(summary, indent=2))
-            hf_upload(api, args.hf_repo, summary_path, f"{args.out_prefix}/hop_summary.json")
+            hf_upload(api, scratch_repo, summary_path, f"{args.out_prefix}/hop_summary.json")
             raise SystemExit(f"Decode hash/size mismatch! got {dec_bytes}B {dec_sha}")
     else:
         if log_path.exists():
@@ -238,8 +272,21 @@ def main():
 
     summary_path = work / "hop_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2))
-    hf_upload(api, args.hf_repo, summary_path, f"{args.out_prefix}/hop_summary.json")
+    hf_upload(api, scratch_repo, summary_path, f"{args.out_prefix}/hop_summary.json")
     print(json.dumps(summary, indent=2), flush=True)
+
+    # Post-upload rolling retention: keep latest 3 verified hops & prune obsolete runs.
+    # Only runs AFTER hop_summary.json + checkpoint/partial are completely uploaded.
+    try:
+        guard.prune_old_hops(
+            api,
+            scratch_repo=scratch_repo,
+            active_run_prefix=args.out_prefix,
+            keep=args.keep_hops,
+            prune_other_runs=True,
+        )
+    except Exception as exc:
+        print(f"[PHASE4 WARN] post-upload prune failed (non-fatal): {exc}", flush=True)
 
     gh_out = os.environ.get("GITHUB_OUTPUT")
     if gh_out:

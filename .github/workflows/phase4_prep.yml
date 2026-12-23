@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      HF_REPO: Utkarsh-X/cmix-ckpt-handoff
+      PREP_REPO: Utkarsh-X/cmix-prep-static
       HF_HOME: /mnt/work/hf_home
       HF_XET_HIGH_PERFORMANCE: "1"
     steps:
@@ -24,7 +24,7 @@ jobs:
             libzstd-dev zstd python3-pip unzip curl ca-certificates time gdb
           python3 -m pip install --break-system-packages huggingface_hub hf_transfer
 
-      - name: Acquire enwik9 from HF cache and verify canonical SHA-256
+      - name: Acquire enwik9 (HF prep repo or canonical HTTPS) and verify SHA-256
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -32,20 +32,29 @@ jobs:
           python3 - <<'PY'
           import os
           from huggingface_hub import hf_hub_download
-          p = hf_hub_download(
-              repo_id="Utkarsh-X/cmix-ckpt-handoff",
-              repo_type="dataset",
-              filename="phase4/prep/enwik9",
-              local_dir="/mnt/work/prep/_hf_dl",
-              token=os.environ["HF_TOKEN"],
-          )
-          os.replace(p, "/mnt/work/prep/enwik9")
+          try:
+              p = hf_hub_download(
+                  repo_id=os.environ["PREP_REPO"],
+                  repo_type="dataset",
+                  filename="phase4/prep/enwik9",
+                  local_dir="/mnt/work/prep/_hf_dl",
+                  token=os.environ["HF_TOKEN"],
+              )
+              os.replace(p, "/mnt/work/prep/enwik9")
+              print("Downloaded enwik9 from HF prep repo")
+          except Exception as exc:
+              print(f"enwik9 not in HF prep repo yet ({exc}); will fetch canonical HTTPS zip")
           PY
+          if [ ! -f enwik9 ]; then
+            curl -fL --retry 3 https://mattmahoney.net/dc/enwik9.zip -o enwik9.zip
+            unzip -q -o enwik9.zip
+            rm -f enwik9.zip
+          fi
           ACTUAL_SHA=$(sha256sum enwik9 | awk '{print $1}')
           ACTUAL_SIZE=$(stat -c%s enwik9)
           echo "enwik9: ${ACTUAL_SIZE} B sha256=${ACTUAL_SHA}"
           test "$ACTUAL_SIZE" = "1000000000"
-          test "$ACTUAL_SHA" = "159b85351e5f76e60cbe32e04c677847a9ecba3adc79addab6f4c6c7aa3744bc" 
+          test "$ACTUAL_SHA" = "159b85351e5f76e60cbe32e04c677847a9ecba3adc79addab6f4c6c7aa3744bc"
 
       - name: Build comp9_clean (CMX_CHECKPOINT=0) and comp9_ckpt (CMX_CHECKPOINT=1)
         run: |
@@ -76,7 +85,7 @@ jobs:
           cp -f run/cmix_orig /mnt/work/prep/cmix_orig_ckpt
           cp -f cmix.unpacked.map /mnt/work/prep/cmix_ckpt.map || true
 
-      - name: Upload Phase 4 build artifacts and enwik9 to Hugging Face
+      - name: Upload Phase 4 static artifacts to Utkarsh-X/cmix-prep-static
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
@@ -86,6 +95,7 @@ jobs:
           from huggingface_hub import HfApi
 
           prep = Path("/mnt/work/prep")
+          prep_repo = os.environ["PREP_REPO"]
           def sha(p):
               h = hashlib.sha256()
               with p.open("rb") as f:
@@ -94,13 +104,14 @@ jobs:
 
           manifest = {}
           api = HfApi(token=os.environ["HF_TOKEN"])
+          api.create_repo(repo_id=prep_repo, repo_type="dataset", private=True, exist_ok=True)
           for name in ["comp9_clean", "cmix_orig_clean", "comp9_ckpt", "cmix_orig_ckpt", "cmix_ckpt.map", "enwik9"]:
               p = prep / name
               manifest[name] = {"bytes": p.stat().st_size, "sha256": sha(p)}
               api.upload_file(
                   path_or_fileobj=str(p),
                   path_in_repo=f"phase4/prep/{name}",
-                  repo_id="Utkarsh-X/cmix-ckpt-handoff",
+                  repo_id=prep_repo,
                   repo_type="dataset",
               )
           mpath = prep / "prep_manifest.json"
@@ -108,7 +119,7 @@ jobs:
           api.upload_file(
               path_or_fileobj=str(mpath),
               path_in_repo="phase4/prep/prep_manifest.json",
-              repo_id="Utkarsh-X/cmix-ckpt-handoff",
+              repo_id=prep_repo,
               repo_type="dataset",
           )
           print(json.dumps(manifest, indent=2), flush=True)

@@ -16,7 +16,8 @@ on:
         default: ""
 
 env:
-  HF_REPO: Utkarsh-X/cmix-ckpt-handoff
+  PREP_REPO: Utkarsh-X/cmix-prep-static
+  SCRATCH_REPO: Utkarsh-X/cmix-run-scratch
   HF_HOME: /mnt/work/hf_home
   HF_XET_HIGH_PERFORMANCE: "1"
 
@@ -45,11 +46,13 @@ jobs:
           fi
           python3 scripts/run_phase4_hop.py \
             --mode decode \
-            --hf-repo "$HF_REPO" \
+            --prep-repo "$PREP_REPO" \
+            --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
             $RESUME_ARG \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_1" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}"
+            --wall-limit-s "${{ inputs.wall_limit_s }}" \
+            --keep-hops 3
 
   hop_2:
     needs: hop_1
@@ -73,11 +76,13 @@ jobs:
         run: |
           python3 scripts/run_phase4_hop.py \
             --mode decode \
-            --hf-repo "$HF_REPO" \
+            --prep-repo "$PREP_REPO" \
+            --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
             --resume-prefix "${{ needs.hop_1.outputs.out_prefix }}" \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_2" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}"
+            --wall-limit-s "${{ inputs.wall_limit_s }}" \
+            --keep-hops 3
 
   hop_3:
     needs: hop_2
@@ -101,11 +106,13 @@ jobs:
         run: |
           python3 scripts/run_phase4_hop.py \
             --mode decode \
-            --hf-repo "$HF_REPO" \
+            --prep-repo "$PREP_REPO" \
+            --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
             --resume-prefix "${{ needs.hop_2.outputs.out_prefix }}" \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_3" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}"
+            --wall-limit-s "${{ inputs.wall_limit_s }}" \
+            --keep-hops 3
 
   hop_4:
     needs: hop_3
@@ -129,11 +136,13 @@ jobs:
         run: |
           python3 scripts/run_phase4_hop.py \
             --mode decode \
-            --hf-repo "$HF_REPO" \
+            --prep-repo "$PREP_REPO" \
+            --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
             --resume-prefix "${{ needs.hop_3.outputs.out_prefix }}" \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_4" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}"
+            --wall-limit-s "${{ inputs.wall_limit_s }}" \
+            --keep-hops 3
 
   hop_5:
     needs: hop_4
@@ -157,11 +166,13 @@ jobs:
         run: |
           python3 scripts/run_phase4_hop.py \
             --mode decode \
-            --hf-repo "$HF_REPO" \
+            --prep-repo "$PREP_REPO" \
+            --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
             --resume-prefix "${{ needs.hop_4.outputs.out_prefix }}" \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_5" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}"
+            --wall-limit-s "${{ inputs.wall_limit_s }}" \
+            --keep-hops 3
 
   hop_6:
     needs: hop_5
@@ -185,8 +196,10 @@ jobs:
         run: |
           python3 scripts/run_phase4_hop.py \
             --mode decode \
-            --hf-repo "$HF_REPO" \
+            --prep-repo "$PREP_REPO" \
+            --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
             --resume-prefix "${{ needs.hop_5.outputs.out_prefix }}" \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_6" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}"
+            --wall-limit-s "${{ inputs.wall_limit_s }}" \
+            --keep-hops 3

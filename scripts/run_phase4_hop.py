@@ -116,6 +116,11 @@ def run_monitored(cmd: list[str], cwd: Path, env: dict[str, str], log_path: Path
     if ret != 0:
         if log_path.exists():
             _lt = log_path.read_text(errors="replace")
+            _ckpt_lines = [l for l in _lt.splitlines() if "[CMX_CKPT]" in l]
+            if _ckpt_lines:
+                print("=== ALL [CMX_CKPT] LINES ===", flush=True)
+                print("\n".join(_ckpt_lines[:400]), flush=True)
+                print("=== END [CMX_CKPT] LINES ===", flush=True)
             print(_lt if len(_lt) <= 12000 else (_lt[:4000] + "\n...[TRUNC]...\n" + _lt[-8000:]), flush=True)
         subprocess.run(["ls", "-la", str(cwd)], check=False)
         if ret < 0 or ret >= 128:
@@ -266,6 +271,11 @@ def main():
     else:
         if log_path.exists():
             _lt = log_path.read_text(errors="replace")
+            _ckpt_lines = [l for l in _lt.splitlines() if "[CMX_CKPT]" in l]
+            if _ckpt_lines:
+                print("=== ALL [CMX_CKPT] LINES ===", flush=True)
+                print("\n".join(_ckpt_lines[:400]), flush=True)
+                print("=== END [CMX_CKPT] LINES ===", flush=True)
             print(_lt if len(_lt) <= 12000 else (_lt[:4000] + "\n...[TRUNC]...\n" + _lt[-8000:]), flush=True)
         subprocess.run(["ls", "-la", str(work)], check=False)
         raise SystemExit("Neither checkpoint nor final output was produced")

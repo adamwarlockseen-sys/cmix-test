@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..f0f1584 100644
+index d9a92d0..b32010d 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,20 @@ bool s45_first = true;
@@ -2079,7 +2079,7 @@ index d9a92d0..f0f1584 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -5712,52 +5740,112 @@ GLUE_ATTR int modelPrediction() {
+@@ -5712,52 +5740,114 @@ GLUE_ATTR int modelPrediction() {
      // Order X
      ordX=0;
      if (cmC2[0].cxtMask) ordX=2;
@@ -2114,7 +2114,7 @@ index d9a92d0..f0f1584 100644
 -    ordW=cmC2[4].mix();
 -    ordW=ordW+cmC2[5].mix();
 +#if CMX_CHECKPOINT
-+    const bool _fxm_on = ckpt::g_lookahead_active && (ckpt::g_lk_bits == 21 || ckpt::g_lk_bits == 29);
++    const bool _fxm_on = ckpt::g_lookahead_active && (ckpt::g_lk_bits == 10 || ckpt::g_lk_bits == 12);
 +    auto _fxm_hash = [&](int a, int b) -> uint64_t {
 +        uint64_t hh = 1469598103934665603ULL;
 +        for (int k = a; k < b; ++k) {
@@ -2128,9 +2128,11 @@ index d9a92d0..f0f1584 100644
 +        (expr); \
 +        if (_fxm_on) { \
 +            int _b = x.mxInputs1.ncount; \
-+            fprintf(stderr, "[CMX_CKPT] fxm b=%llu %s %d..%d h=%llx cn=%d m=%u c0=%x\n", \
++            fprintf(stderr, "[CMX_CKPT] fxm b=%llu %s %d..%d h=%llx cn=%d m=%u c=%x,%x,%x\n", \
 +                (unsigned long long)ckpt::g_lk_bits, (lbl), _a, _b, \
-+                (unsigned long long)_fxm_hash(_a, _b), (obj).cn, (unsigned)(obj).cxtMask, (unsigned)(obj).cxt[0]); \
++                (unsigned long long)_fxm_hash(_a, _b), (obj).cn, (unsigned)(obj).cxtMask, \
++                (unsigned)(obj).cxt[0], (unsigned)((obj).cn > 1 ? (obj).cxt[1] : 0), \
++                (unsigned)((obj).cn > 2 ? (obj).cxt[2] : 0)); \
 +        } \
 +    } while(0)
 +#else
@@ -2231,7 +2233,7 @@ index d9a92d0..f0f1584 100644
      cmNum.mix();
      cmLink.mix();
      cmNumDate.mix();
-@@ -6236,3 +6324,421 @@ void FXCM::PredictHalf() {
+@@ -6236,3 +6326,421 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }

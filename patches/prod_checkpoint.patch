@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..f0ee324 100644
+index d9a92d0..8a4e495 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,21 @@ bool s45_first = true;
@@ -2248,7 +2248,7 @@ index d9a92d0..f0ee324 100644
      cmNum.mix();
      cmLink.mix();
      cmNumDate.mix();
-@@ -6236,3 +6334,440 @@ void FXCM::PredictHalf() {
+@@ -6236,3 +6334,469 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }
@@ -2505,7 +2505,7 @@ index d9a92d0..f0ee324 100644
 +  if (!SaveStm(w, maps1) || !SaveStm(w, maps2)) return false;
 +  if (!SaveWordPtr(w, cWord) || !SaveWordPtr(w, pWord) || !SaveWordPtr(w, simiwor)) return false;
 +  if (!SaveArrPtrOff(w, mhashtable, mhptr)) return false;
-+  return w->WritePod(wrtcxt) && w->WritePod(x) && w->WritePod(prediction_index) &&
++  bool ok = w->WritePod(wrtcxt) && w->WritePod(x) && w->WritePod(prediction_index) &&
 +         w->WritePod(active_prediction_count) && w->WritePod(model_prediction_present) &&
 +         w->WritePod(s45_have_pred) && w->WritePod(s45_first) &&
 +         w->WritePod(sharedstate::g_st1) && w->WritePod(sharedstate::g_st9) && w->WritePod(sharedstate::g_st32) &&
@@ -2562,6 +2562,17 @@ index d9a92d0..f0ee324 100644
 +         w->WritePod(num_isbnD) && w->WritePod(num_isbnN) && w->WritePod(num_month) &&
 +         w->WritePod(number0) && w->WritePod(number1) && w->WritePod(numberA) &&
 +         w->WritePod(numlen0) && w->WritePod(numlen1);
++  if (!ok) return false;
++  fprintf(stderr, "[CMX_CKPT] dictSave: loaded=%d sizeDict=%d\n", (int)isDictLoaded, sizeDict);
++  if (!w->WritePod(isDictLoaded) || !w->WritePod(sizeDict) || !w->WritePod(sizeDict2) ||
++      !w->WritePod(codeword2sym) || !w->WritePod(cwDict) || !w->WritePod(dictWLen)) return false;
++  if (sizeDict < 0 || sizeDict > 54857) return false;
++  for (int i = 0; i < sizeDict; ++i) {
++    uint32_t slen = dictW[i] ? static_cast<uint32_t>(strlen(dictW[i]) + 1) : 0u;
++    if (!w->WritePod(slen)) return false;
++    if (slen > 0 && !w->WriteRaw(dictW[i], slen)) return false;
++  }
++  return true;
 +}
 +
 +bool CkptLoadAll(ckpt::Reader* r) {
@@ -2681,8 +2692,26 @@ index d9a92d0..f0ee324 100644
 +         r->ReadPod(&num_isbnD) && r->ReadPod(&num_isbnN) && r->ReadPod(&num_month) &&
 +         r->ReadPod(&number0) && r->ReadPod(&number1) && r->ReadPod(&numberA) &&
 +         r->ReadPod(&numlen0) && r->ReadPod(&numlen1);
-+  if (ok) CkptDumpFXState("load");
-+  return ok;
++  if (!ok) return false;
++  if (!r->ReadPod(&isDictLoaded) || !r->ReadPod(&sizeDict) || !r->ReadPod(&sizeDict2) ||
++      !r->ReadPod(&codeword2sym) || !r->ReadPod(&cwDict) || !r->ReadPod(&dictWLen)) return false;
++  if (sizeDict < 0 || sizeDict > 54857) return false;
++  for (int i = 0; i < 54857; ++i) {
++    if (dictW[i]) { free(dictW[i]); dictW[i] = nullptr; }
++  }
++  for (int i = 0; i < sizeDict; ++i) {
++    uint32_t slen = 0;
++    if (!r->ReadPod(&slen)) return false;
++    if (slen > 0) {
++      if (slen > 8192u * 8u + 16u) return false;
++      dictW[i] = static_cast<char*>(malloc(slen));
++      if (!dictW[i]) return false;
++      if (!r->ReadRaw(dictW[i], slen)) return false;
++    }
++  }
++  fprintf(stderr, "[CMX_CKPT] dictLoad: loaded=%d sizeDict=%d\n", (int)isDictLoaded, sizeDict);
++  CkptDumpFXState("load");
++  return true;
 +}
 +}  // namespace fxcmv1
 +

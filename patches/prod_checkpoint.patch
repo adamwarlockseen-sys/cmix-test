@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..b32010d 100644
+index d9a92d0..18fcf92 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,20 @@ bool s45_first = true;
@@ -2079,7 +2079,21 @@ index d9a92d0..b32010d 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -5712,52 +5740,114 @@ GLUE_ATTR int modelPrediction() {
+@@ -5385,6 +5413,13 @@ GLUE_ATTR int modelPrediction() {
+         cmC4[1].set((c4 & 0xffff));
+         cmC4[1].set(((fc<<11) | c1)+((stream2b&3)<< 18));
+ 
++#if CMX_CHECKPOINT
++        if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 24) {
++            char _ft[16];
++            snprintf(_ft, sizeof(_ft), "b%llu", (unsigned long long)ckpt::g_lk_bits);
++            CkptDumpFXState(_ft);
++        }
++#endif
+         cmC4[2].set((stream2b & 15)+((stream3b&7) << 6 ));
+         cmC4[2].set(c1 | ((col * (c1==SPACE)) << 8)|((stream2b & 15) << 16));
+ 
+@@ -5712,52 +5747,114 @@ GLUE_ATTR int modelPrediction() {
      // Order X
      ordX=0;
      if (cmC2[0].cxtMask) ordX=2;
@@ -2114,7 +2128,7 @@ index d9a92d0..b32010d 100644
 -    ordW=cmC2[4].mix();
 -    ordW=ordW+cmC2[5].mix();
 +#if CMX_CHECKPOINT
-+    const bool _fxm_on = ckpt::g_lookahead_active && (ckpt::g_lk_bits == 10 || ckpt::g_lk_bits == 12);
++    const bool _fxm_on = ckpt::g_lookahead_active && (ckpt::g_lk_bits == 0 || ckpt::g_lk_bits == 8 || ckpt::g_lk_bits == 10);
 +    auto _fxm_hash = [&](int a, int b) -> uint64_t {
 +        uint64_t hh = 1469598103934665603ULL;
 +        for (int k = a; k < b; ++k) {
@@ -2233,7 +2247,7 @@ index d9a92d0..b32010d 100644
      cmNum.mix();
      cmLink.mix();
      cmNumDate.mix();
-@@ -6236,3 +6326,421 @@ void FXCM::PredictHalf() {
+@@ -6236,3 +6333,440 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }
@@ -2369,14 +2383,15 @@ index d9a92d0..b32010d 100644
 +
 +template <typename T>
 +bool SaveWordPtr(ckpt::Writer* w, const T* p) {
-+  const void* bases[7] = {&worcxt0, &worcxt1, &worcxt2, &worcxt3, &worcxt, &sencxt, &StemWords[0]};
-+  const size_t sizes[7] = {sizeof(WordsContext), sizeof(WordsContext), sizeof(WordsContext),
-+                           sizeof(WordsContext), sizeof(WordsContext), sizeof(sencxt), sizeof(StemWords)};
++  const void* bases[10] = {&worcxt0, &worcxt1, &worcxt2, &worcxt3, &worcxt, &sencxt, &StemWords[0], &sencxtL, &sencxtT, &sencxtCL};
++  const size_t sizes[10] = {sizeof(WordsContext), sizeof(WordsContext), sizeof(WordsContext),
++                            sizeof(WordsContext), sizeof(WordsContext), sizeof(sencxt), sizeof(StemWords),
++                            sizeof(sencxtL), sizeof(sencxtT), sizeof(sencxtCL)};
 +  int8_t which = -1;
 +  uint64_t off = 0;
 +  if (p) {
 +    const uint8_t* cp = reinterpret_cast<const uint8_t*>(p);
-+    for (int8_t i = 0; i < 7; ++i) {
++    for (int8_t i = 0; i < 10; ++i) {
 +      const uint8_t* bp = reinterpret_cast<const uint8_t*>(bases[i]);
 +      if (cp >= bp && cp < bp + sizes[i]) {
 +        which = i;
@@ -2389,13 +2404,14 @@ index d9a92d0..b32010d 100644
 +}
 +template <typename T>
 +bool LoadWordPtr(ckpt::Reader* r, T** p) {
-+  void* bases[7] = {&worcxt0, &worcxt1, &worcxt2, &worcxt3, &worcxt, &sencxt, &StemWords[0]};
-+  const size_t sizes[7] = {sizeof(WordsContext), sizeof(WordsContext), sizeof(WordsContext),
-+                           sizeof(WordsContext), sizeof(WordsContext), sizeof(sencxt), sizeof(StemWords)};
++  void* bases[10] = {&worcxt0, &worcxt1, &worcxt2, &worcxt3, &worcxt, &sencxt, &StemWords[0], &sencxtL, &sencxtT, &sencxtCL};
++  const size_t sizes[10] = {sizeof(WordsContext), sizeof(WordsContext), sizeof(WordsContext),
++                            sizeof(WordsContext), sizeof(WordsContext), sizeof(sencxt), sizeof(StemWords),
++                            sizeof(sencxtL), sizeof(sencxtT), sizeof(sencxtCL)};
 +  int8_t which = -1;
 +  uint64_t off = 0;
 +  if (!r->ReadPod(&which) || !r->ReadPod(&off)) return false;
-+  if (which >= 0 && which < 7 && off < sizes[which]) {
++  if (which >= 0 && which < 10 && off < sizes[which]) {
 +    *p = reinterpret_cast<T*>(reinterpret_cast<uint8_t*>(bases[which]) + off);
 +  } else {
 +    *p = nullptr;
@@ -2411,6 +2427,20 @@ index d9a92d0..b32010d 100644
 +  uint64_t h = 1469598103934665603ULL;
 +  for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ULL; }
 +  return h;
++}
++static void CkptDumpFXState(const char* tag) {
++  fprintf(stderr,
++      "[CMX_CKPT] fxst(%s): pos=%u bp=%d c0=%x c4=%x y=%d c1=%u c2=%u c3=%u "
++      "s2=%x s2r=%x s3=%x s3r=%x h=%x w0=%x w00=%x fc=%u col=%u br=%u ht=%u qo=%u "
++      "isM=%d cw=%p pw=%p sw=%p s45=%d,%d\n",
++      tag, (unsigned)pos, (int)x.bpos, (unsigned)x.c0, (unsigned)x.c4, (int)x.y,
++      (unsigned)c1, (unsigned)c2, (unsigned)c3,
++      (unsigned)stream2b, (unsigned)stream2bR, (unsigned)stream3b, (unsigned)stream3bR,
++      (unsigned)h, (unsigned)word0, (unsigned)word00, (unsigned)fc, (unsigned)col,
++      (unsigned)brcxt.cxt, (unsigned)htcxt.cxt, (unsigned)qocxt.cxt,
++      (int)isMatch, (const void*)cWord, (const void*)pWord, (const void*)simiwor,
++      (int)s45_have_pred, (int)s45_first);
++  fflush(stderr);
 +}
 +static void CkptDumpCM3(const char* tag) {
 +  const auto& m = cmC2[0];
@@ -2444,6 +2474,7 @@ index d9a92d0..b32010d 100644
 +#endif
 +bool CkptSaveAll(ckpt::Writer* w) {
 +  if (!w->WriteTag(ckpt::TAG_FXCM)) return false;
++  CkptDumpFXState("save");
 +  CkptDumpCM3("save");
 +  uint64_t na = static_cast<uint64_t>(g_ckpt_allocs.size());
 +  if (!w->WritePod(na)) return false;
@@ -2592,7 +2623,7 @@ index d9a92d0..b32010d 100644
 +  if (!LoadWordPtr(r, &cWord) || !LoadWordPtr(r, &pWord) || !LoadWordPtr(r, &simiwor)) return false;
 +  if (!LoadArrPtrOff(r, mhashtable, &mhptr)) return false;
 +  CkptDumpCM3("load");
-+  return r->ReadPod(&wrtcxt) && r->ReadPod(&x) && r->ReadPod(&prediction_index) &&
++  bool ok = r->ReadPod(&wrtcxt) && r->ReadPod(&x) && r->ReadPod(&prediction_index) &&
 +         r->ReadPod(&active_prediction_count) && r->ReadPod(&model_prediction_present) &&
 +         r->ReadPod(&s45_have_pred) && r->ReadPod(&s45_first) &&
 +         r->ReadPod(&sharedstate::g_st1) && r->ReadPod(&sharedstate::g_st9) && r->ReadPod(&sharedstate::g_st32) &&
@@ -2649,6 +2680,8 @@ index d9a92d0..b32010d 100644
 +         r->ReadPod(&num_isbnD) && r->ReadPod(&num_isbnN) && r->ReadPod(&num_month) &&
 +         r->ReadPod(&number0) && r->ReadPod(&number1) && r->ReadPod(&numberA) &&
 +         r->ReadPod(&numlen0) && r->ReadPod(&numlen1);
++  if (ok) CkptDumpFXState("load");
++  return ok;
 +}
 +}  // namespace fxcmv1
 +

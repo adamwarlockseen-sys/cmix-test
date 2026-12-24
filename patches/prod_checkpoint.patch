@@ -553,10 +553,10 @@ index 71de057..db066f0 100644
  
 diff --git a/src/checkpoint.cpp b/src/checkpoint.cpp
 new file mode 100644
-index 0000000..3ac4d0f
+index 0000000..94e1f89
 --- /dev/null
 +++ b/src/checkpoint.cpp
-@@ -0,0 +1,545 @@
+@@ -0,0 +1,546 @@
 +#include "checkpoint.h"
 +
 +#if CMX_CHECKPOINT
@@ -578,6 +578,7 @@ index 0000000..3ac4d0f
 +int g_lk_m1dbg_n = 0;
 +uint64_t g_lk_fnv = 1469598103934665603ULL;
 +uint64_t g_lk_h[5] = {0};
++uint64_t g_lk_hb[16] = {0};
 +uint32_t g_lk_first[8] = {0};
 +
 +namespace {
@@ -1104,10 +1105,10 @@ index 0000000..3ac4d0f
 +#endif  // CMX_CHECKPOINT
 diff --git a/src/checkpoint.h b/src/checkpoint.h
 new file mode 100644
-index 0000000..bc31d71
+index 0000000..2520e57
 --- /dev/null
 +++ b/src/checkpoint.h
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,221 @@
 +#ifndef CMX_CHECKPOINT_H_
 +#define CMX_CHECKPOINT_H_
 +
@@ -1288,12 +1289,14 @@ index 0000000..bc31d71
 +extern int g_lk_m1dbg_n;
 +extern uint64_t g_lk_fnv;
 +extern uint64_t g_lk_h[5];
++extern uint64_t g_lk_hb[16];
 +extern uint32_t g_lk_first[8];
 +inline void LookaheadResetTrace() {
 +  g_lk_bits = 0;
 +  g_lk_m1dbg_n = 0;
 +  g_lk_fnv = 1469598103934665603ULL;
 +  for (int i = 0; i < 5; ++i) g_lk_h[i] = 0;
++  for (int i = 0; i < 16; ++i) g_lk_hb[i] = 0;
 +  for (int i = 0; i < 8; ++i) g_lk_first[i] = 0;
 +}
 +inline void LookaheadPrintTrace(const char* tag) {
@@ -1301,6 +1304,9 @@ index 0000000..bc31d71
 +          tag, (unsigned long long)g_lk_bits, g_lk_first[0], g_lk_first[1], g_lk_first[2], g_lk_first[3],
 +          (unsigned long long)g_lk_h[0], (unsigned long long)g_lk_h[1],
 +          (unsigned long long)g_lk_h[2], (unsigned long long)g_lk_h[3], (unsigned long long)g_lk_h[4]);
++  fprintf(stderr, "[CMX_CKPT] lk_hb(%s):", tag);
++  for (int i = 0; i < 16; ++i) fprintf(stderr, " %d:%llx", (i + 1) * 5000, (unsigned long long)g_lk_hb[i]);
++  fprintf(stderr, "\n");
 +}
 +inline void LookaheadFeedP32(uint32_t p32) {
 +  if (g_lookahead_active && g_lookahead_sha) {
@@ -1313,6 +1319,10 @@ index 0000000..bc31d71
 +    else if (g_lk_bits == 800) g_lk_h[2] = g_lk_fnv;
 +    else if (g_lk_bits == 8000) g_lk_h[3] = g_lk_fnv;
 +    else if (g_lk_bits == 80000) g_lk_h[4] = g_lk_fnv;
++    if (g_lk_bits % 5000ULL == 0) {
++      uint64_t idx = (g_lk_bits / 5000ULL) - 1;
++      if (idx < 16) g_lk_hb[idx] = g_lk_fnv;
++    }
 +  }
 +}
 +

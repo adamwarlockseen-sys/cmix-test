@@ -2016,7 +2016,7 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..18fcf92 100644
+index d9a92d0..3645582 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
 @@ -176,10 +176,20 @@ bool s45_first = true;
@@ -2079,12 +2079,13 @@ index d9a92d0..18fcf92 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -5385,6 +5413,13 @@ GLUE_ATTR int modelPrediction() {
+@@ -5385,6 +5413,14 @@ GLUE_ATTR int modelPrediction() {
          cmC4[1].set((c4 & 0xffff));
          cmC4[1].set(((fc<<11) | c1)+((stream2b&3)<< 18));
  
 +#if CMX_CHECKPOINT
 +        if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 24) {
++            static void CkptDumpFXState(const char* tag);
 +            char _ft[16];
 +            snprintf(_ft, sizeof(_ft), "b%llu", (unsigned long long)ckpt::g_lk_bits);
 +            CkptDumpFXState(_ft);
@@ -2093,7 +2094,7 @@ index d9a92d0..18fcf92 100644
          cmC4[2].set((stream2b & 15)+((stream3b&7) << 6 ));
          cmC4[2].set(c1 | ((col * (c1==SPACE)) << 8)|((stream2b & 15) << 16));
  
-@@ -5712,52 +5747,114 @@ GLUE_ATTR int modelPrediction() {
+@@ -5712,52 +5748,114 @@ GLUE_ATTR int modelPrediction() {
      // Order X
      ordX=0;
      if (cmC2[0].cxtMask) ordX=2;
@@ -2247,7 +2248,7 @@ index d9a92d0..18fcf92 100644
      cmNum.mix();
      cmLink.mix();
      cmNumDate.mix();
-@@ -6236,3 +6333,440 @@ void FXCM::PredictHalf() {
+@@ -6236,3 +6334,440 @@ void FXCM::PredictHalf() {
      if (fxcmv1::s45_first) { fxcmv1::s45_first = false; return; }
      predictor_->predict_half();   // includes ResetPredictions()
  }

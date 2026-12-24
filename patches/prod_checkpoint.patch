@@ -2016,10 +2016,10 @@ index 31c26fc..4326be5 100644
    void Ready(unsigned long long r) const {
      if (__builtin_expect(!ready_[r], 0)) { predictions_[r].fill(0.5); ready_[r] = 1; }
 diff --git a/src/models/fxcmv1.cpp b/src/models/fxcmv1.cpp
-index d9a92d0..3645582 100644
+index d9a92d0..f0ee324 100644
 --- a/src/models/fxcmv1.cpp
 +++ b/src/models/fxcmv1.cpp
-@@ -176,10 +176,20 @@ bool s45_first = true;
+@@ -176,10 +176,21 @@ bool s45_first = true;
  
  #define VERSION 26
  
@@ -2029,6 +2029,7 @@ index d9a92d0..3645582 100644
 +static inline void CkptRegAlloc(void* p, size_t bytes) {
 +  if (p && bytes > 0) g_ckpt_allocs.push_back({p, bytes});
 +}
++static void CkptDumpFXState(const char* tag);
 +#endif
  __attribute__((noinline)) static void* alloc_kern(size_t n, size_t sz) {
    void* p = calloc(n, sz);
@@ -2040,7 +2041,7 @@ index d9a92d0..3645582 100644
    return p;
  }
  
-@@ -193,6 +203,12 @@ template <class T> inline void alloc1(T*&data, int c,T*&ptr,const int align=16)
+@@ -193,6 +204,12 @@ template <class T> inline void alloc1(T*&data, int c,T*&ptr,const int align=16)
    const size_t extra=(align+sizeof(T)-1)/sizeof(T);
    ptr=(T*)alloc_kern((size_t)c+extra, sizeof(T));
    data=(T*)(((uintptr_t)ptr+(align-1)) & ~(uintptr_t)(align-1));
@@ -2053,7 +2054,7 @@ index d9a92d0..3645582 100644
  }
  
  // Squash returns p = 1/(1 + exp(-d)), d scaled by 8 bits, p scaled by 12 bits
-@@ -790,6 +806,12 @@ for (int i=0; i<n; ++i) {
+@@ -790,6 +807,12 @@ for (int i=0; i<n; ++i) {
          alloc1(wx,(N*M)+32,ptr,32);
          tx=mn;
          rdy=(unsigned char*)calloc((size_t)M, 1);
@@ -2066,7 +2067,7 @@ index d9a92d0..3645582 100644
          if (!rdy) exit(1);
      }
      void reset() {
-@@ -1808,6 +1830,12 @@ struct StationaryMap {
+@@ -1808,6 +1831,12 @@ struct StationaryMap {
          alloc(Data,N);
          ival=(0x7FF<<20)|min(1023,Rate);
          rdy=(unsigned char*)calloc((size_t)Mask+1, 1);
@@ -2079,13 +2080,12 @@ index d9a92d0..3645582 100644
          if (!rdy) exit(1);
          rdyrow(0);   // cp starts on row 0 and mix() writes cp[0] before any set()
          cp=&Data[0];
-@@ -5385,6 +5413,14 @@ GLUE_ATTR int modelPrediction() {
+@@ -5385,6 +5414,13 @@ GLUE_ATTR int modelPrediction() {
          cmC4[1].set((c4 & 0xffff));
          cmC4[1].set(((fc<<11) | c1)+((stream2b&3)<< 18));
  
 +#if CMX_CHECKPOINT
 +        if (ckpt::g_lookahead_active && ckpt::g_lk_bits < 24) {
-+            static void CkptDumpFXState(const char* tag);
 +            char _ft[16];
 +            snprintf(_ft, sizeof(_ft), "b%llu", (unsigned long long)ckpt::g_lk_bits);
 +            CkptDumpFXState(_ft);

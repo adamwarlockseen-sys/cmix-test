@@ -57,11 +57,19 @@ def retry_call(fn, label: str, attempts: int = 3):
             time.sleep(5 * (2 ** (i - 1)))
 
 
+def _extract_used_storage(obj) -> int:
+    val = getattr(obj, "used_storage", None)
+    if val is None:
+        val = getattr(obj, "usedStorage", None)
+    return int(val or 0)
+
+
 def repo_used_bytes(api: HfApi, repo_id: str) -> int:
     try:
         info = api.dataset_info(repo_id=repo_id, expand=["usedStorage"])
-        return int(getattr(info, "usedStorage", 0) or 0)
-    except Exception:
+        return _extract_used_storage(info)
+    except Exception as exc:
+        print(f"[HF_GUARD WARN] repo_used_bytes({repo_id}) failed: {exc}", flush=True)
         return 0
 
 
@@ -71,16 +79,16 @@ def account_private_bytes(api: HfApi, owner: str) -> int:
         try:
             di = api.dataset_info(repo_id=ds.id, expand=["private", "usedStorage"])
             if getattr(di, "private", False):
-                total += int(getattr(di, "usedStorage", 0) or 0)
-        except Exception:
-            pass
+                total += _extract_used_storage(di)
+        except Exception as exc:
+            print(f"[HF_GUARD WARN] dataset_info({ds.id}) failed: {exc}", flush=True)
     for m in api.list_models(author=owner):
         try:
             mi = api.model_info(repo_id=m.id, expand=["private", "usedStorage"])
             if getattr(mi, "private", False):
-                total += int(getattr(mi, "usedStorage", 0) or 0)
-        except Exception:
-            pass
+                total += _extract_used_storage(mi)
+        except Exception as exc:
+            print(f"[HF_GUARD WARN] model_info({m.id}) failed: {exc}", flush=True)
     return total
 
 

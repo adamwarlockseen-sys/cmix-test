@@ -205,7 +205,9 @@ def main():
         arch_repo = args.archive_repo_path
         if not arch_repo:
             raise SystemExit("--archive-repo-path required for decode mode")
-        hf_download(api, scratch_repo, arch_repo, arch_path)
+        arch_src_repo = prep_repo if arch_repo.startswith("phase4/final/") else scratch_repo
+        print(f"[PHASE4] downloading decode archive {arch_repo} from {arch_src_repo}", flush=True)
+        hf_download(api, arch_src_repo, arch_repo, arch_path)
         os.chmod(arch_path, 0o755)
         cmd = [str(arch_path)]
 

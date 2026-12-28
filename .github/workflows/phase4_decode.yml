@@ -1,11 +1,12 @@
-name: Phase 4 Full enwik9 Chained Decode (archive9 -> enwik9)
+name: Phase 4 Full enwik9 Chained Decode (Chain A)
 
 on:
   workflow_dispatch:
     inputs:
       archive_repo_path:
-        description: "HF dataset path to archive9 produced by Phase 4 encode"
+        description: "HF dataset path to archive9 (default phase4/final/archive9 in prep_repo)"
         required: true
+        default: "phase4/final/archive9"
       wall_limit_s:
         description: "Per-hop wall limit in seconds (default 16200 = 4.5h)"
         required: true
@@ -14,6 +15,10 @@ on:
         description: "Optional HF prefix to resume from on hop 1"
         required: false
         default: ""
+
+concurrency:
+  group: cmix-chain-a-decode
+  cancel-in-progress: false
 
 env:
   PREP_REPO: Utkarsh-X/cmix-prep-static
@@ -52,7 +57,12 @@ jobs:
             $RESUME_ARG \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_1" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 26 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_2:
     needs: hop_1
@@ -74,15 +84,21 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          RESUME_ARG="--resume-prefix ${{ needs.hop_1.outputs.out_prefix }}"
           python3 scripts/run_phase4_hop.py \
             --mode decode \
             --prep-repo "$PREP_REPO" \
             --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
-            --resume-prefix "${{ needs.hop_1.outputs.out_prefix }}" \
+            $RESUME_ARG \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_2" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 26 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_3:
     needs: hop_2
@@ -104,15 +120,21 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          RESUME_ARG="--resume-prefix ${{ needs.hop_2.outputs.out_prefix }}"
           python3 scripts/run_phase4_hop.py \
             --mode decode \
             --prep-repo "$PREP_REPO" \
             --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
-            --resume-prefix "${{ needs.hop_2.outputs.out_prefix }}" \
+            $RESUME_ARG \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_3" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 26 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_4:
     needs: hop_3
@@ -134,15 +156,21 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          RESUME_ARG="--resume-prefix ${{ needs.hop_3.outputs.out_prefix }}"
           python3 scripts/run_phase4_hop.py \
             --mode decode \
             --prep-repo "$PREP_REPO" \
             --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
-            --resume-prefix "${{ needs.hop_3.outputs.out_prefix }}" \
+            $RESUME_ARG \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_4" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 26 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_5:
     needs: hop_4
@@ -164,42 +192,19 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          RESUME_ARG="--resume-prefix ${{ needs.hop_4.outputs.out_prefix }}"
           python3 scripts/run_phase4_hop.py \
             --mode decode \
             --prep-repo "$PREP_REPO" \
             --scratch-repo "$SCRATCH_REPO" \
             --archive-repo-path "${{ inputs.archive_repo_path }}" \
-            --resume-prefix "${{ needs.hop_4.outputs.out_prefix }}" \
+            $RESUME_ARG \
             --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_5" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 26 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
-  hop_6:
-    needs: hop_5
-    if: needs.hop_5.outputs.completed != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    outputs:
-      completed: ${{ steps.run.outputs.completed }}
-      out_prefix: ${{ steps.run.outputs.out_prefix }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup /mnt/work and dependencies
-        run: |
-          sudo mkdir -p /mnt/work/run /mnt/work/hf_home
-          sudo chown -R runner:runner /mnt/work
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends zstd time gdb
-          python3 -m pip install --break-system-packages huggingface_hub
-      - id: run
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          python3 scripts/run_phase4_hop.py \
-            --mode decode \
-            --prep-repo "$PREP_REPO" \
-            --scratch-repo "$SCRATCH_REPO" \
-            --archive-repo-path "${{ inputs.archive_repo_path }}" \
-            --resume-prefix "${{ needs.hop_5.outputs.out_prefix }}" \
-            --out-prefix "phase4/dec_run_${{ github.run_id }}/hop_6" \
-            --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3

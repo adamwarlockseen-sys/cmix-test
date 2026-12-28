@@ -1,0 +1,90 @@
+name: Brainfreeze v1.0 Prep (Build bf_clean + bf_ckpt -> bf-prep-static)
+
+on:
+  workflow_dispatch:
+
+env:
+  BF_PREP_REPO: Utkarsh-X/bf-prep-static
+  BF_COMMIT: d4a1b800d38d66d0ed4509bd6e55ef8bd1553345
+  HF_HOME: /mnt/work/hf_home
+  HF_XET_HIGH_PERFORMANCE: "1"
+
+jobs:
+  prepare_and_build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare /mnt/work and toolchain
+        run: |
+          sudo mkdir -p /mnt/work/prep /mnt/work/hf_home
+          sudo chown -R runner:runner /mnt/work
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-18 lld-18 llvm-18 llvm-18-dev \
+            libzstd-dev zstd python3-pip unzip curl ca-certificates time gdb
+          python3 -m pip install --break-system-packages huggingface_hub hf_transfer
+
+      - name: Clone pinned Brainfreeze v1.0 and build bf_clean + bf_ckpt
+        run: |
+          cd /mnt/work/prep
+          git clone https://github.com/RileyLeff/cmix-neif-brainfreeze.git bf_src
+          git -C bf_src checkout "$BF_COMMIT"
+          git -C bf_src apply "$GITHUB_WORKSPACE/patches/bf_checkpoint.patch"
+          cp -a bf_src bf_clean_src
+          cp -a bf_src bf_ckpt_src
+
+          echo "=== Building bf_clean (CMX_CHECKPOINT=0) ==="
+          cd /mnt/work/prep/bf_clean_src
+          CMX_CHECKPOINT=0 bash build_and_construct_comp.sh
+          cp -f run/cmix /mnt/work/prep/bf_clean
+          cp -f run/cmix_orig /mnt/work/prep/bf_orig_clean
+
+          echo "=== Building bf_ckpt (CMX_CHECKPOINT=1) ==="
+          cd /mnt/work/prep/bf_ckpt_src
+          CMX_CHECKPOINT=1 bash build_and_construct_comp.sh
+          cp -f run/cmix /mnt/work/prep/bf_ckpt
+          cp -f run/cmix_orig /mnt/work/prep/bf_orig_ckpt
+          cp -f cmix.unpacked.map /mnt/work/prep/bf_ckpt.map || true
+
+      - name: Upload Brainfreeze static artifacts (no duplicate enwik9) to Utkarsh-X/bf-prep-static
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          from huggingface_hub import HfApi
+
+          prep = Path("/mnt/work/prep")
+          repo = os.environ["BF_PREP_REPO"]
+          def sha(p):
+              h = hashlib.sha256()
+              with p.open("rb") as f:
+                  while c := f.read(4*1024*1024): h.update(c)
+              return h.hexdigest()
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.create_repo(repo_id=repo, repo_type="dataset", private=True, exist_ok=True)
+          manifest = {"source_commit": os.environ["BF_COMMIT"]}
+          for name in ["bf_clean", "bf_orig_clean", "bf_ckpt", "bf_orig_ckpt", "bf_ckpt.map"]:
+              p = prep / name
+              if not p.exists():
+                  continue
+              manifest[name] = {"bytes": p.stat().st_size, "sha256": sha(p)}
+              api.upload_file(
+                  path_or_fileobj=str(p),
+                  path_in_repo=f"phase4/prep/{name}",
+                  repo_id=repo,
+                  repo_type="dataset",
+              )
+          mpath = prep / "prep_manifest.json"
+          mpath.write_text(json.dumps(manifest, indent=2))
+          api.upload_file(
+              path_or_fileobj=str(mpath),
+              path_in_repo="phase4/prep/prep_manifest.json",
+              repo_id=repo,
+              repo_type="dataset",
+          )
+          print(json.dumps(manifest, indent=2), flush=True)
+          PY

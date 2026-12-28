@@ -151,6 +151,14 @@ def main():
     ap.add_argument("--out-prefix", required=True)
     ap.add_argument("--wall-limit-s", type=int, default=16200)
     ap.add_argument("--keep-hops", type=int, default=3)
+    ap.add_argument("--bin-name", default="comp9_ckpt")
+    ap.add_argument("--enwik9-repo", default="")
+    ap.add_argument("--warn-gb", type=float, default=guard.WARN_GB)
+    ap.add_argument("--hard-gb", type=float, default=guard.HARD_GB)
+    ap.add_argument("--account-hard-gb", type=float, default=guard.ACCOUNT_HARD_GB)
+    ap.add_argument("--repo-only-hard-gb", action="store_true")
+    ap.add_argument("--allow-keep-one", action="store_true")
+    ap.add_argument("--no-prune-other-runs", action="store_true")
     ap.add_argument("--work-dir", default="/mnt/work/run")
     args = ap.parse_args()
 
@@ -163,19 +171,35 @@ def main():
     api = HfApi(token=token)
 
     # Mandatory pre-flight HF storage guardrail BEFORE starting any 2h+ hop.
-    q = guard.check_quota(api, prep_repo=prep_repo, scratch_repo=scratch_repo)
+    q = guard.check_quota(
+        api,
+        prep_repo=prep_repo,
+        scratch_repo=scratch_repo,
+        warn_gb=args.warn_gb,
+        hard_gb=args.hard_gb,
+        account_hard_gb=args.account_hard_gb,
+        repo_only_hard_gb=args.repo_only_hard_gb,
+    )
+    if q["status"] == "ACCOUNT_ABORT":
+        raise SystemExit(
+            f"[PHASE4 ABORT] account private storage unsafe ({q['account_private_gb']}GB > "
+            f"{q['account_hard_gb']}GB or headroom {q['headroom_gb']}GB < {guard.MIN_HEADROOM_GB}GB); "
+            "aborting without deleting any repo"
+        )
     if q["status"] == "HARD_RESET_REQUIRED":
-        print("[PHASE4] Storage over hard limit — executing safe compact_reset(keep=2)", flush=True)
+        reset_keep = 1 if (args.allow_keep_one and args.keep_hops <= 1) else 2
+        print(f"[PHASE4] Storage over hard limit — executing safe compact_reset(keep={reset_keep})", flush=True)
         guard.compact_reset(
             api,
             scratch_repo=scratch_repo,
             active_run_prefix=args.out_prefix,
             resume_prefix=args.resume_prefix,
-            keep=2,
+            keep=reset_keep,
             prep_repo=prep_repo,
+            allow_keep_one=args.allow_keep_one,
         )
     elif q["status"] == "WARN":
-        print("[PHASE4 WARN] Storage in 40-60 GB band — schedule compact reset after this batch", flush=True)
+        print(f"[PHASE4 WARN] Storage in WARN band (scratch={q['scratch_gb']}GB acct={q['account_private_gb']}GB)", flush=True)
 
     work = Path(args.work_dir)
     work.mkdir(parents=True, exist_ok=True)
@@ -190,13 +214,13 @@ def main():
     env["CMX_CKPT_OUT_DIR"] = str(ckpt_out)
 
     if args.mode == "encode":
-        bin_path = work / "comp9_ckpt"
+        bin_path = work / args.bin_name
         in_path = work / "enwik9"
         partial_name = "payload.partial"
         partial_path = work / partial_name
-        hf_download(api, prep_repo, f"{args.prep_prefix}/comp9_ckpt", bin_path)
+        hf_download(api, prep_repo, f"{args.prep_prefix}/{args.bin_name}", bin_path)
         os.chmod(bin_path, 0o755)
-        hf_download(api, prep_repo, f"{args.prep_prefix}/enwik9", in_path)
+        hf_download(api, args.enwik9_repo or prep_repo, f"{args.prep_prefix}/enwik9", in_path)
         cmd = [str(bin_path), "-e", "enwik9", partial_name]
     else:
         arch_path = work / "archive9"
@@ -295,7 +319,8 @@ def main():
             scratch_repo=scratch_repo,
             active_run_prefix=args.out_prefix,
             keep=args.keep_hops,
-            prune_other_runs=True,
+            prune_other_runs=not args.no_prune_other_runs,
+            allow_keep_one=args.allow_keep_one,
         )
     except Exception as exc:
         print(f"[PHASE4 WARN] post-upload prune failed (non-fatal): {exc}", flush=True)

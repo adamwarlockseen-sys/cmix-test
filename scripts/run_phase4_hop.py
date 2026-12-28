@@ -239,6 +239,11 @@ def main():
         hf_download(api, scratch_repo, f"{args.resume_prefix}/checkpoint.bin.zst", ckpt_in / "checkpoint.bin.zst")
         hf_download(api, scratch_repo, f"{args.resume_prefix}/checkpoint_manifest.json", ckpt_in / "checkpoint_manifest.json")
         hf_download(api, scratch_repo, f"{args.resume_prefix}/{partial_name}", partial_path)
+        try:
+            hf_download(api, scratch_repo, f"{args.resume_prefix}/dot_dict", work / ".dict")
+            print("[PHASE4] restored .dict from checkpoint bundle", flush=True)
+        except Exception:
+            pass
         env["CMX_CKPT_RESUME_DIR"] = str(ckpt_in)
 
     log_path = work / "hop.log"
@@ -270,6 +275,12 @@ def main():
         hf_upload(api, scratch_repo, ckpt_file, f"{args.out_prefix}/checkpoint.bin.zst")
         hf_upload(api, scratch_repo, man_file, f"{args.out_prefix}/checkpoint_manifest.json")
         hf_upload(api, scratch_repo, partial_path, f"{args.out_prefix}/{partial_name}")
+        dict_path = work / ".dict"
+        if dict_path.exists():
+            summary["dot_dict_bytes"] = dict_path.stat().st_size
+            summary["dot_dict_sha256"] = sha256_file(dict_path)
+            hf_upload(api, scratch_repo, dict_path, f"{args.out_prefix}/dot_dict")
+            print(f"[PHASE4] persisted .dict ({summary['dot_dict_bytes']} B)", flush=True)
     elif args.mode == "encode" and (work / "archive9").exists():
         arch_out = work / "archive9"
         summary["completed"] = True

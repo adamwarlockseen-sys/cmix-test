@@ -3186,7 +3186,7 @@ index 62d0e84..bab85d8 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index a288b2f..08d2aa1 100644
+index a288b2f..a0b774c 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
 @@ -578,7 +578,65 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
@@ -3256,7 +3256,7 @@ index a288b2f..08d2aa1 100644
    end_z_ = m1raw;
    bitl_stage1_ = &layers_[1].Inputs()[0];
    bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
-@@ -2346,3 +2404,129 @@ void Predictor::Pretrain(int bit) {
+@@ -2346,3 +2404,152 @@ void Predictor::Pretrain(int bit) {
    }
  }
  
@@ -3290,6 +3290,17 @@ index a288b2f..08d2aa1 100644
 +  const char* sem_pod = reinterpret_cast<const char*>(&sem_.nins);
 +  size_t sem_pod_n = sizeof(semantic_cache::State) - offsetof(semantic_cache::State, nins);
 +  if (!w->WriteRaw(sem_pod, sem_pod_n)) return false;
++  uint8_t has_sem2 = (sem2_ && sem2_->key != nullptr) ? 1 : 0;
++  uint8_t cur_is_sem2 = (sem2_ && sem_cur_ == sem2_.get()) ? 1 : 0;
++  if (!w->WritePod(has_sem2) || !w->WritePod(cur_is_sem2)) return false;
++  if (has_sem2) {
++    if (!w->WriteZeroInitRaw(sem2_->key, static_cast<size_t>(semantic_cache::kN2) * semantic_cache::kKB) ||
++        !w->WriteZeroInitRaw(sem2_->val, static_cast<size_t>(semantic_cache::kN2)) ||
++        !w->WriteZeroInitRaw(sem2_->slot, (static_cast<size_t>(semantic_cache::kL) << semantic_cache::kB) * semantic_cache::kM * sizeof(semantic_cache::Slot)) ||
++        !w->WriteZeroInitRaw(sem2_->epos, static_cast<size_t>(semantic_cache::kN2) * sizeof(uint32_t))) return false;
++    const char* sem2_pod = reinterpret_cast<const char*>(&sem2_->nins);
++    if (!w->WriteRaw(sem2_pod, sem_pod_n)) return false;
++  }
 +  if (!w->WritePod(treff_) || !w->WritePod(adepth_) || !w->WritePod(mxp_l0col_)) return false;
 +
 +  if (!word_label::CheckpointSave(w, wordlbl_)) { fprintf(stderr, "[CMX_CKPT] PredSave: word_label\n"); return false; }
@@ -3313,7 +3324,6 @@ index a288b2f..08d2aa1 100644
 +  if (fw_slot_ && !fw_slot_->CheckpointSave(w)) return false;
 +  if (!fxcm_model_.CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: fxcm_model\n"); return false; }
 +  if (tf1_engine_ && !tf1_engine_->CheckpointSave(w)) { fprintf(stderr, "[CMX_CKPT] PredSave: tf1_engine\n"); return false; }
-+  if (!w->WritePod(g_mxs_bay)) return false;
 +  unsigned long sse_n = final_mix::SseCheckpointSize();
 +  unsigned char sse_buf[64];
 +  if (sse_n > sizeof(sse_buf) || !final_mix::SseCheckpointSave(sse_buf, sse_n)) return false;
@@ -3351,6 +3361,20 @@ index a288b2f..08d2aa1 100644
 +  char* sem_pod = reinterpret_cast<char*>(&sem_.nins);
 +  size_t sem_pod_n = sizeof(semantic_cache::State) - offsetof(semantic_cache::State, nins);
 +  if (!r->ReadRaw(sem_pod, sem_pod_n)) return fail("sem_pod");
++  uint8_t has_sem2 = 0, cur_is_sem2 = 0;
++  if (!r->ReadPod(&has_sem2) || !r->ReadPod(&cur_is_sem2)) return fail("has_sem2");
++  if (has_sem2) {
++    if (!sem2_ || !sem2_->key) Sem2Init();
++    if (!sem2_ || !sem2_->key ||
++        !r->ReadZeroInitRaw(sem2_->key, static_cast<size_t>(semantic_cache::kN2) * semantic_cache::kKB) ||
++        !r->ReadZeroInitRaw(sem2_->val, static_cast<size_t>(semantic_cache::kN2)) ||
++        !r->ReadZeroInitRaw(sem2_->slot, (static_cast<size_t>(semantic_cache::kL) << semantic_cache::kB) * semantic_cache::kM * sizeof(semantic_cache::Slot)) ||
++        !r->ReadZeroInitRaw(sem2_->epos, static_cast<size_t>(semantic_cache::kN2) * sizeof(uint32_t))) return fail("sem2_bufs");
++    char* sem2_pod = reinterpret_cast<char*>(&sem2_->nins);
++    if (!r->ReadRaw(sem2_pod, sem_pod_n)) return fail("sem2_pod");
++    sem2_->hist = sem_.hist;
++  }
++  sem_cur_ = (cur_is_sem2 && sem2_) ? sem2_.get() : &sem_;
 +  if (!r->ReadPod(&treff_) || !r->ReadPod(&adepth_) || !r->ReadPod(&mxp_l0col_)) return fail("treff_adepth_mxp");
 +
 +  if (!word_label::CheckpointLoad(r, wordlbl_)) return fail("word_label");
@@ -3377,7 +3401,6 @@ index a288b2f..08d2aa1 100644
 +  fprintf(stderr, "[CMX_CKPT] PredLoad: fxcm\n"); fflush(stderr);
 +  if (!fxcm_model_.CheckpointLoad(r)) return fail("fxcm_model_");
 +  if (tf1_engine_ && !tf1_engine_->CheckpointLoad(r)) return fail("tf1_engine_");
-+  if (!r->ReadPod(&g_mxs_bay)) return fail("g_mxs_bay");
 +  unsigned long sse_n = 0;
 +  unsigned char sse_buf[64];
 +  if (!r->ReadPod(&sse_n) || sse_n > sizeof(sse_buf) || !r->ReadRaw(sse_buf, sse_n)) return fail("sseg_read");

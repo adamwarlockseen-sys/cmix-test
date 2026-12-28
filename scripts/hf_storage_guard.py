@@ -33,6 +33,7 @@ WARN_GB = 40.0
 HARD_GB = 60.0
 MIN_HEADROOM_GB = 14.0  # >= 2x typical ~7 GB checkpoint
 ACCOUNT_LIMIT_GB = 100.0
+ACCOUNT_HARD_GB = 85.0
 
 
 def sha256_file(path: Path) -> str:
@@ -99,6 +100,8 @@ def check_quota(
     owner: str = DEFAULT_OWNER,
     warn_gb: float = WARN_GB,
     hard_gb: float = HARD_GB,
+    account_hard_gb: float = ACCOUNT_HARD_GB,
+    repo_only_hard_gb: bool = False,
 ) -> dict:
     prep_b = repo_used_bytes(api, prep_repo)
     scratch_b = repo_used_bytes(api, scratch_repo)
@@ -109,9 +112,11 @@ def check_quota(
     acct_gb = acct_b / 1e9
     headroom_gb = max(0.0, ACCOUNT_LIMIT_GB - acct_gb)
 
-    if scratch_gb > hard_gb or acct_gb > hard_gb or headroom_gb < MIN_HEADROOM_GB:
+    if acct_gb > account_hard_gb or headroom_gb < MIN_HEADROOM_GB:
+        status = "ACCOUNT_ABORT"
+    elif scratch_gb > hard_gb or (not repo_only_hard_gb and acct_gb > hard_gb):
         status = "HARD_RESET_REQUIRED"
-    elif scratch_gb >= warn_gb or acct_gb >= warn_gb:
+    elif scratch_gb >= warn_gb or (not repo_only_hard_gb and acct_gb >= warn_gb):
         status = "WARN"
     else:
         status = "OK"
@@ -125,6 +130,8 @@ def check_quota(
         "headroom_gb": round(headroom_gb, 3),
         "warn_gb": warn_gb,
         "hard_gb": hard_gb,
+        "account_hard_gb": account_hard_gb,
+        "repo_only_hard_gb": repo_only_hard_gb,
         "status": status,
     }
     print(f"[HF_GUARD QUOTA] {json.dumps(report)}", flush=True)
@@ -202,13 +209,14 @@ def prune_old_hops(
     active_run_prefix: str = "",
     keep: int = 3,
     prune_other_runs: bool = True,
+    allow_keep_one: bool = False,
 ) -> dict:
     """Retain only the latest `keep` verified hops of active_run_prefix.
 
     Optionally removes obsolete enc_run_* / dec_run_* folders from other runs.
     Never deletes the latest verified hop(s).
     """
-    keep = max(2, keep)
+    keep = max(1 if allow_keep_one else 2, keep)
     files = list_repo_tree(api, scratch_repo)
     if not files:
         return {"deleted_files": 0, "kept_hops": []}
@@ -257,6 +265,7 @@ def compact_reset(
     work_dir: Path = Path("/mnt/work/hf_compact"),
     prep_repo: str = DEFAULT_PREP_REPO,
     owner: str = DEFAULT_OWNER,
+    allow_keep_one: bool = False,
 ) -> dict:
     """Safely reset scratch repo to reclaim Xet/LFS history bloat.
 
@@ -266,7 +275,7 @@ def compact_reset(
     4. Re-upload ONLY those verified hops.
     5. Verify usedStorage dropped below HARD_GB.
     """
-    keep = max(2, keep)
+    keep = max(1 if allow_keep_one else 2, keep)
     all_files = list_repo_tree(api, scratch_repo)
     keep_prefixes: list[str] = []
 
@@ -404,6 +413,9 @@ def main():
     ap.add_argument("--keep", type=int, default=3)
     ap.add_argument("--warn-gb", type=float, default=WARN_GB)
     ap.add_argument("--hard-gb", type=float, default=HARD_GB)
+    ap.add_argument("--account-hard-gb", type=float, default=ACCOUNT_HARD_GB)
+    ap.add_argument("--repo-only-hard-gb", action="store_true")
+    ap.add_argument("--allow-keep-one", action="store_true")
     ap.add_argument("--no-prune-other-runs", action="store_true")
     args = ap.parse_args()
 
@@ -413,10 +425,28 @@ def main():
     api = HfApi(token=token)
 
     if args.mode == "check":
-        q = check_quota(api, args.prep_repo, args.scratch_repo, args.owner, args.warn_gb, args.hard_gb)
+        q = check_quota(
+            api,
+            args.prep_repo,
+            args.scratch_repo,
+            args.owner,
+            args.warn_gb,
+            args.hard_gb,
+            args.account_hard_gb,
+            args.repo_only_hard_gb,
+        )
         print(json.dumps(q, indent=2), flush=True)
     elif args.mode == "preflight":
-        q = check_quota(api, args.prep_repo, args.scratch_repo, args.owner, args.warn_gb, args.hard_gb)
+        q = check_quota(
+            api,
+            args.prep_repo,
+            args.scratch_repo,
+            args.owner,
+            args.warn_gb,
+            args.hard_gb,
+            args.account_hard_gb,
+            args.repo_only_hard_gb,
+        )
         if q["status"] == "OK":
             return
         if q["status"] == "WARN":
@@ -426,15 +456,23 @@ def main():
                 flush=True,
             )
             return
-        print("[HF_GUARD] HARD_RESET_REQUIRED -> running safe compact_reset(keep=2)", flush=True)
+        if q["status"] == "ACCOUNT_ABORT":
+            raise SystemExit(
+                f"[HF_GUARD ABORT] account private storage unsafe ({q['account_private_gb']}GB > "
+                f"{q['account_hard_gb']}GB or headroom {q['headroom_gb']}GB < {MIN_HEADROOM_GB}GB); "
+                "aborting without deleting any repo to avoid cross-chain reset races"
+            )
+        target_keep = 1 if (args.allow_keep_one and args.keep <= 1) else min(args.keep, 2)
+        print(f"[HF_GUARD] HARD_RESET_REQUIRED -> running safe compact_reset(keep={target_keep})", flush=True)
         res = compact_reset(
             api,
             scratch_repo=args.scratch_repo,
             active_run_prefix=args.active_run_prefix,
             resume_prefix=args.resume_prefix,
-            keep=min(args.keep, 2),
+            keep=target_keep,
             prep_repo=args.prep_repo,
             owner=args.owner,
+            allow_keep_one=args.allow_keep_one,
         )
         print(json.dumps(res, indent=2), flush=True)
     elif args.mode == "prune":
@@ -444,17 +482,20 @@ def main():
             active_run_prefix=args.active_run_prefix,
             keep=args.keep,
             prune_other_runs=not args.no_prune_other_runs,
+            allow_keep_one=args.allow_keep_one,
         )
         print(json.dumps(res, indent=2), flush=True)
     elif args.mode == "compact-reset":
+        target_keep = 1 if (args.allow_keep_one and args.keep <= 1) else min(args.keep, 2)
         res = compact_reset(
             api,
             scratch_repo=args.scratch_repo,
             active_run_prefix=args.active_run_prefix,
             resume_prefix=args.resume_prefix,
-            keep=min(args.keep, 2),
+            keep=target_keep,
             prep_repo=args.prep_repo,
             owner=args.owner,
+            allow_keep_one=args.allow_keep_one,
         )
         print(json.dumps(res, indent=2), flush=True)
 

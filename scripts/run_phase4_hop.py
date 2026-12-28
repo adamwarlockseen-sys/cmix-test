@@ -224,7 +224,7 @@ def main():
         cmd = [str(bin_path), "-e", "enwik9", partial_name]
     else:
         arch_path = work / "archive9"
-        partial_name = ".input_decomp.cmix.temp"
+        partial_name = ".cmix.temp"
         partial_path = work / partial_name
         arch_repo = args.archive_repo_path
         if not arch_repo:

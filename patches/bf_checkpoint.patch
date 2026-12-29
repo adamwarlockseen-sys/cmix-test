@@ -127,7 +127,7 @@ index 899b7b2..4bdd00c 100644
  };
  
 diff --git a/src/alias_table.h b/src/alias_table.h
-index cd714d4..b6bc08a 100644
+index cd714d4..3966979 100644
 --- a/src/alias_table.h
 +++ b/src/alias_table.h
 @@ -185,6 +185,36 @@ class Tab {
@@ -172,7 +172,7 @@ index cd714d4..b6bc08a 100644
        }
        if (c.pipe < 0 || c.opipe <= za) continue;
 +#if CMX_CHECKPOINT
-+      if (q < 0 || za < rule_view::sicht.Basis() || c.opipe > rule_view::sicht.Fertig()) {
++      if (za < rule_view::sicht.Basis() || c.opipe > rule_view::sicht.Fertig()) {
 +        fprintf(stderr, "[CMX_CKPT] FATAL LinkOrig OOB: q=%lld za=%lld opipe=%lld basis=%lld fertig=%lld c.oopen=%lld anker=%lld gef=%lld\n",
 +                q, za, c.opipe, rule_view::sicht.Basis(), rule_view::sicht.Fertig(), c.oopen, rule_view::anker, rule_view::gefuettert);
 +        fflush(stderr);

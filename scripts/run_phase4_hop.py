@@ -240,8 +240,10 @@ def main():
         hf_download(api, scratch_repo, f"{args.resume_prefix}/checkpoint_manifest.json", ckpt_in / "checkpoint_manifest.json")
         hf_download(api, scratch_repo, f"{args.resume_prefix}/{partial_name}", partial_path)
         try:
+            import shutil
             hf_download(api, scratch_repo, f"{args.resume_prefix}/dot_dict", work / ".dict")
-            print("[PHASE4] restored .dict from checkpoint bundle", flush=True)
+            shutil.copy2(work / ".dict", work / ".dict.ta")
+            print("[PHASE4] restored .dict + .dict.ta from checkpoint bundle", flush=True)
         except Exception:
             pass
         env["CMX_CKPT_RESUME_DIR"] = str(ckpt_in)

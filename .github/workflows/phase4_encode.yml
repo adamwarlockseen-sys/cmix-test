@@ -12,6 +12,10 @@ on:
         required: false
         default: ""
 
+concurrency:
+  group: cmix-chain-a-encode
+  cancel-in-progress: false
+
 env:
   PREP_REPO: Utkarsh-X/cmix-prep-static
   SCRATCH_REPO: Utkarsh-X/cmix-run-scratch
@@ -49,7 +53,12 @@ jobs:
             $RESUME_ARG \
             --out-prefix "phase4/enc_run_${{ github.run_id }}/hop_1" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 24 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_2:
     needs: hop_1
@@ -79,7 +88,12 @@ jobs:
             --resume-prefix "${{ needs.hop_1.outputs.out_prefix }}" \
             --out-prefix "phase4/enc_run_${{ github.run_id }}/hop_2" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 24 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_3:
     needs: hop_2
@@ -109,7 +123,12 @@ jobs:
             --resume-prefix "${{ needs.hop_2.outputs.out_prefix }}" \
             --out-prefix "phase4/enc_run_${{ github.run_id }}/hop_3" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 24 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_4:
     needs: hop_3
@@ -139,7 +158,12 @@ jobs:
             --resume-prefix "${{ needs.hop_3.outputs.out_prefix }}" \
             --out-prefix "phase4/enc_run_${{ github.run_id }}/hop_4" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 24 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs
 
   hop_5:
     needs: hop_4
@@ -169,4 +193,9 @@ jobs:
             --resume-prefix "${{ needs.hop_4.outputs.out_prefix }}" \
             --out-prefix "phase4/enc_run_${{ github.run_id }}/hop_5" \
             --wall-limit-s "${{ inputs.wall_limit_s }}" \
-            --keep-hops 3
+            --keep-hops 2 \
+            --warn-gb 24 \
+            --hard-gb 34 \
+            --account-hard-gb 85 \
+            --repo-only-hard-gb \
+            --no-prune-other-runs

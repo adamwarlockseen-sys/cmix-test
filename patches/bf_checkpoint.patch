@@ -127,7 +127,7 @@ index 899b7b2..4bdd00c 100644
  };
  
 diff --git a/src/alias_table.h b/src/alias_table.h
-index cd714d4..bd52bbc 100644
+index cd714d4..b6bc08a 100644
 --- a/src/alias_table.h
 +++ b/src/alias_table.h
 @@ -185,6 +185,36 @@ class Tab {
@@ -167,21 +167,21 @@ index cd714d4..bd52bbc 100644
  
   private:
    static constexpr int kEimerBits = 8;
-@@ -381,6 +411,14 @@ class Tab {
-       if (q - za >= kRing) {
+@@ -382,6 +412,14 @@ class Tab {
          continue;
        }
+       if (c.pipe < 0 || c.opipe <= za) continue;
 +#if CMX_CHECKPOINT
-+      if (q < za || za < rule_view::sicht.Basis()) {
-+        fprintf(stderr, "[CMX_CKPT] FATAL LinkOrig OOB: q=%lld za=%lld basis=%lld c.oopen=%lld anker=%lld gef=%lld\n",
-+                q, za, rule_view::sicht.Basis(), c.oopen, rule_view::anker, rule_view::gefuettert);
++      if (q < 0 || za < rule_view::sicht.Basis() || c.opipe > rule_view::sicht.Fertig()) {
++        fprintf(stderr, "[CMX_CKPT] FATAL LinkOrig OOB: q=%lld za=%lld opipe=%lld basis=%lld fertig=%lld c.oopen=%lld anker=%lld gef=%lld\n",
++                q, za, c.opipe, rule_view::sicht.Basis(), rule_view::sicht.Fertig(), c.oopen, rule_view::anker, rule_view::gefuettert);
 +        fflush(stderr);
 +        exit(99);
 +      }
 +#endif
-       if (c.pipe < 0 || c.opipe <= za) continue;
        int kn = 0;
        bool bad = false;
+       for (long long x = za; x < c.opipe; ++x) {
 @@ -457,6 +495,18 @@ struct SynMenge {
      return false;
    }

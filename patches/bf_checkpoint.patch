@@ -3186,7 +3186,7 @@ index 62d0e84..bab85d8 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index a288b2f..6e999b4 100644
+index a288b2f..530c2c2 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
 @@ -578,7 +578,65 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
@@ -3256,7 +3256,7 @@ index a288b2f..6e999b4 100644
    end_z_ = m1raw;
    bitl_stage1_ = &layers_[1].Inputs()[0];
    bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
-@@ -2346,3 +2404,164 @@ void Predictor::Pretrain(int bit) {
+@@ -2346,3 +2404,166 @@ void Predictor::Pretrain(int bit) {
    }
  }
  
@@ -3271,6 +3271,7 @@ index a288b2f..6e999b4 100644
 +      !w->WritePod(fxcm_neutral_input_) || !w->WritePod(aux_pr_stretched_) ||
 +      !w->WritePod(fw_index_) || !w->WritePod(mxs_ppmd_ix_) || !w->WritePod(end_z_) ||
 +      !w->WritePod(sem_s1buf_) || !w->WritePod(bitl_s1buf_) || !w->WritePod(last_p16_) ||
++      !w->WritePod(first_article_done_) ||
 +      !w->WritePod(tf1_slot_output) || !w->WritePod(fw_slot_output) ||
 +      !w->WritePod(dictreload::mtc_len) || !w->WritePod(dictreload::ord_x) || !w->WritePod(dictreload::ord_w) ||
 +      !w->WritePod(g_mxs_bay) ||
@@ -3292,7 +3293,7 @@ index a288b2f..6e999b4 100644
 +  if (!w->WriteRaw(sem_pod, sem_pod_n)) return false;
 +  uint8_t has_sem2 = (sem2_ && sem2_->key != nullptr) ? 1 : 0;
 +  uint8_t cur_is_sem2 = (sem2_ && sem_cur_ == sem2_.get()) ? 1 : 0;
-+  fprintf(stderr, "[CMX_CKPT] semdbg(save): has=%u has2=%u cur2=%u nn=%d uact=%d ufr=%d ux=%.4g nins=%llu spos=%llu kmf=%d kcnt=%u | nn2=%d uact2=%d ufr2=%d ux2=%.4g nins2=%llu\n",
++  fprintf(stderr, "[CMX_CKPT] semdbg(save): fad=%d has=%u has2=%u cur2=%u nn=%d uact=%d ufr=%d ux=%.4g nins=%llu spos=%llu kmf=%d kcnt=%u | nn2=%d uact2=%d ufr2=%d ux2=%.4g nins2=%llu\n", (int)first_article_done_,
 +          (unsigned)has_sem, (unsigned)has_sem2, (unsigned)cur_is_sem2,
 +          sem_.nn, sem_.uact, sem_.ufresh, sem_.ux, (unsigned long long)sem_.nins,
 +          (unsigned long long)sem_.spos, sem_.kmf, (unsigned)sem_.kcnt,
@@ -3347,6 +3348,7 @@ index a288b2f..6e999b4 100644
 +      !r->ReadPod(&fxcm_neutral_input_) || !r->ReadPod(&aux_pr_stretched_) ||
 +      !r->ReadPod(&fw_index_) || !r->ReadPod(&mxs_ppmd_ix_) || !r->ReadPod(&end_z_) ||
 +      !r->ReadPod(&sem_s1buf_) || !r->ReadPod(&bitl_s1buf_) || !r->ReadPod(&last_p16_) ||
++      !r->ReadPod(&first_article_done_) ||
 +      !r->ReadPod(&tf1_slot_output) || !r->ReadPod(&fw_slot_output) ||
 +      !r->ReadPod(&dictreload::mtc_len) || !r->ReadPod(&dictreload::ord_x) || !r->ReadPod(&dictreload::ord_w) ||
 +      !r->ReadPod(&g_mxs_bay) ||
@@ -3381,7 +3383,7 @@ index a288b2f..6e999b4 100644
 +    sem2_->hist = sem_.hist;
 +  }
 +  sem_cur_ = (cur_is_sem2 && sem2_) ? sem2_.get() : &sem_;
-+  fprintf(stderr, "[CMX_CKPT] semdbg(load): has=%u has2=%u cur2=%u nn=%d uact=%d ufr=%d ux=%.4g nins=%llu spos=%llu kmf=%d kcnt=%u | nn2=%d uact2=%d ufr2=%d ux2=%.4g nins2=%llu\n",
++  fprintf(stderr, "[CMX_CKPT] semdbg(load): fad=%d has=%u has2=%u cur2=%u nn=%d uact=%d ufr=%d ux=%.4g nins=%llu spos=%llu kmf=%d kcnt=%u | nn2=%d uact2=%d ufr2=%d ux2=%.4g nins2=%llu\n", (int)first_article_done_,
 +          (unsigned)has_sem, (unsigned)has_sem2, (unsigned)cur_is_sem2,
 +          sem_.nn, sem_.uact, sem_.ufresh, sem_.ux, (unsigned long long)sem_.nins,
 +          (unsigned long long)sem_.spos, sem_.kmf, (unsigned)sem_.kcnt,

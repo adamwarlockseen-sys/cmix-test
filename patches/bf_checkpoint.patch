@@ -3186,7 +3186,7 @@ index 62d0e84..bab85d8 100644
  } // namespace ppmd_page
  #endif
 diff --git a/src/predictor.cpp b/src/predictor.cpp
-index a288b2f..a0b774c 100644
+index a288b2f..6e999b4 100644
 --- a/src/predictor.cpp
 +++ b/src/predictor.cpp
 @@ -578,7 +578,65 @@ __attribute__((noinline)) void Predictor::EndLearn(int bit) {
@@ -3256,7 +3256,7 @@ index a288b2f..a0b774c 100644
    end_z_ = m1raw;
    bitl_stage1_ = &layers_[1].Inputs()[0];
    bitl_n_stage1_ = (int)(mixer_0_.size() + auxiliary_size_);
-@@ -2346,3 +2404,152 @@ void Predictor::Pretrain(int bit) {
+@@ -2346,3 +2404,164 @@ void Predictor::Pretrain(int bit) {
    }
  }
  
@@ -3292,6 +3292,12 @@ index a288b2f..a0b774c 100644
 +  if (!w->WriteRaw(sem_pod, sem_pod_n)) return false;
 +  uint8_t has_sem2 = (sem2_ && sem2_->key != nullptr) ? 1 : 0;
 +  uint8_t cur_is_sem2 = (sem2_ && sem_cur_ == sem2_.get()) ? 1 : 0;
++  fprintf(stderr, "[CMX_CKPT] semdbg(save): has=%u has2=%u cur2=%u nn=%d uact=%d ufr=%d ux=%.4g nins=%llu spos=%llu kmf=%d kcnt=%u | nn2=%d uact2=%d ufr2=%d ux2=%.4g nins2=%llu\n",
++          (unsigned)has_sem, (unsigned)has_sem2, (unsigned)cur_is_sem2,
++          sem_.nn, sem_.uact, sem_.ufresh, sem_.ux, (unsigned long long)sem_.nins,
++          (unsigned long long)sem_.spos, sem_.kmf, (unsigned)sem_.kcnt,
++          sem2_ ? sem2_->nn : -1, sem2_ ? sem2_->uact : -1, sem2_ ? sem2_->ufresh : -1,
++          sem2_ ? sem2_->ux : 0.0, sem2_ ? (unsigned long long)sem2_->nins : 0ULL);
 +  if (!w->WritePod(has_sem2) || !w->WritePod(cur_is_sem2)) return false;
 +  if (has_sem2) {
 +    if (!w->WriteZeroInitRaw(sem2_->key, static_cast<size_t>(semantic_cache::kN2) * semantic_cache::kKB) ||
@@ -3375,6 +3381,12 @@ index a288b2f..a0b774c 100644
 +    sem2_->hist = sem_.hist;
 +  }
 +  sem_cur_ = (cur_is_sem2 && sem2_) ? sem2_.get() : &sem_;
++  fprintf(stderr, "[CMX_CKPT] semdbg(load): has=%u has2=%u cur2=%u nn=%d uact=%d ufr=%d ux=%.4g nins=%llu spos=%llu kmf=%d kcnt=%u | nn2=%d uact2=%d ufr2=%d ux2=%.4g nins2=%llu\n",
++          (unsigned)has_sem, (unsigned)has_sem2, (unsigned)cur_is_sem2,
++          sem_.nn, sem_.uact, sem_.ufresh, sem_.ux, (unsigned long long)sem_.nins,
++          (unsigned long long)sem_.spos, sem_.kmf, (unsigned)sem_.kcnt,
++          sem2_ ? sem2_->nn : -1, sem2_ ? sem2_->uact : -1, sem2_ ? sem2_->ufresh : -1,
++          sem2_ ? sem2_->ux : 0.0, sem2_ ? (unsigned long long)sem2_->nins : 0ULL);
 +  if (!r->ReadPod(&treff_) || !r->ReadPod(&adepth_) || !r->ReadPod(&mxp_l0col_)) return fail("treff_adepth_mxp");
 +
 +  if (!word_label::CheckpointLoad(r, wordlbl_)) return fail("word_label");

@@ -127,7 +127,7 @@ index 899b7b2..4bdd00c 100644
  };
  
 diff --git a/src/alias_table.h b/src/alias_table.h
-index cd714d4..b63a561 100644
+index cd714d4..bd52bbc 100644
 --- a/src/alias_table.h
 +++ b/src/alias_table.h
 @@ -185,6 +185,36 @@ class Tab {
@@ -167,7 +167,22 @@ index cd714d4..b63a561 100644
  
   private:
    static constexpr int kEimerBits = 8;
-@@ -457,6 +487,18 @@ struct SynMenge {
+@@ -381,6 +411,14 @@ class Tab {
+       if (q - za >= kRing) {
+         continue;
+       }
++#if CMX_CHECKPOINT
++      if (q < za || za < rule_view::sicht.Basis()) {
++        fprintf(stderr, "[CMX_CKPT] FATAL LinkOrig OOB: q=%lld za=%lld basis=%lld c.oopen=%lld anker=%lld gef=%lld\n",
++                q, za, rule_view::sicht.Basis(), c.oopen, rule_view::anker, rule_view::gefuettert);
++        fflush(stderr);
++        exit(99);
++      }
++#endif
+       if (c.pipe < 0 || c.opipe <= za) continue;
+       int kn = 0;
+       bool bad = false;
+@@ -457,6 +495,18 @@ struct SynMenge {
      return false;
    }
    void Verbraucht() { gesetzt = false; }
@@ -1107,10 +1122,10 @@ index 0000000..94e1f89
 +#endif  // CMX_CHECKPOINT
 diff --git a/src/checkpoint.h b/src/checkpoint.h
 new file mode 100644
-index 0000000..2520e57
+index 0000000..736aa98
 --- /dev/null
 +++ b/src/checkpoint.h
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,222 @@
 +#ifndef CMX_CHECKPOINT_H_
 +#define CMX_CHECKPOINT_H_
 +
@@ -1142,6 +1157,7 @@ index 0000000..2520e57
 +  TAG_FXCM      = 0x46584331u,
 +  TAG_MODELS    = 0x4D4F4431u,
 +  TAG_MIXERS    = 0x4D495831u,
++  TAG_RULEVIEW  = 0x52565731u,
 +  TAG_END       = 0x454E4431u,
 +};
 +
@@ -3448,8 +3464,246 @@ index a959e7b..d1d0e9c 100644
  
   private:
    void SemInit();
+diff --git a/src/rule_stages.h b/src/rule_stages.h
+index 66a0061..e6eca60 100644
+--- a/src/rule_stages.h
++++ b/src/rule_stages.h
+@@ -34,6 +34,9 @@
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
++#if CMX_CHECKPOINT
++#include "checkpoint.h"
++#endif
+ 
+ #include "a_an_list.h"
+ 
+@@ -68,6 +71,30 @@ struct Buf {
+   void Put(const uint8_t* s, size_t k) { if (k && Platz(k)) { memcpy(p + n, s, k); n += k; } }
+   void Put1(uint8_t c) { if (Platz(1)) p[n++] = c; }
+   void Free() { free(p); p = nullptr; n = cap = 0; }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint64_t sz = (uint64_t)n;
++    uint8_t e = err ? 1 : 0;
++    if (!w->WritePod(sz) || !w->WritePod(e)) return false;
++    if (sz > 0 && !w->WriteRaw(p, (size_t)sz)) return false;
++    return true;
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint64_t sz = 0;
++    uint8_t e = 0;
++    if (!r->ReadPod(&sz) || !r->ReadPod(&e)) return false;
++    Free();
++    err = (e != 0);
++    if (sz > 0) {
++      p = (uint8_t*)malloc((size_t)sz);
++      if (!p) { err = true; return false; }
++      cap = (size_t)sz;
++      n = (size_t)sz;
++      if (!r->ReadRaw(p, (size_t)sz)) return false;
++    }
++    return true;
++  }
++#endif
+ };
+ 
+ // Input window of an online stage: bytes [b0, b0 + b.n) of its input stream.  S() is indexed with absolute
+@@ -85,6 +112,18 @@ struct Win {
+     memmove(b.p, b.p + d, b.n - d);
+     b.n -= d; b0 += d;
+   }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint64_t b0_u = (uint64_t)b0;
++    return b.CheckpointSave(w) && w->WritePod(b0_u);
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint64_t b0_u = 0;
++    if (!b.CheckpointLoad(r) || !r->ReadPod(&b0_u)) return false;
++    b0 = (size_t)b0_u;
++    return true;
++  }
++#endif
+ };
+ 
+ // ---------------------------------------------------------------- dictionary
+@@ -122,6 +161,37 @@ struct DictSpeicher {
+   }
+   void Free() { free(blob); free(off); free(len); blob = nullptr; off = len = nullptr; n = 0; }
+   Dict D() const { Dict d; d.blob = blob; d.off = off; d.len = len; d.n = n; return d; }
++#if CMX_CHECKPOINT
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint32_t nu = (uint32_t)n;
++    uint64_t bl = (n > 0 && off && len) ? (uint64_t)off[n - 1] + (uint64_t)len[n - 1] : 0;
++    if (!w->WritePod(nu) || !w->WritePod(bl)) return false;
++    if (bl > 0 && !w->WriteRaw(blob, (size_t)bl)) return false;
++    if (nu > 0 && (!w->WriteRaw(off, (size_t)nu * sizeof(uint32_t)) ||
++                   !w->WriteRaw(len, (size_t)nu * sizeof(uint32_t)))) return false;
++    return true;
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint32_t nu = 0;
++    uint64_t bl = 0;
++    if (!r->ReadPod(&nu) || !r->ReadPod(&bl)) return false;
++    Free();
++    n = (int)nu;
++    if (bl > 0) {
++      blob = (uint8_t*)malloc((size_t)bl + 1);
++      if (!blob) { Free(); return false; }
++      if (!r->ReadRaw(blob, (size_t)bl)) { Free(); return false; }
++    }
++    if (nu > 0) {
++      off = (uint32_t*)malloc((size_t)nu * sizeof(uint32_t));
++      len = (uint32_t*)malloc((size_t)nu * sizeof(uint32_t));
++      if (!off || !len) { Free(); return false; }
++      if (!r->ReadRaw(off, (size_t)nu * sizeof(uint32_t)) ||
++          !r->ReadRaw(len, (size_t)nu * sizeof(uint32_t))) { Free(); return false; }
++    }
++    return true;
++  }
++#endif
+ };
+ 
+ // ---------------------------------------------------------------- reading
+@@ -684,6 +754,22 @@ class LinkDec {
+   Buf* out_ = nullptr;
+   CList L_;
+   uint8_t tb_[700];
++#if CMX_CHECKPOINT
++ public:
++  void Bind(const Dict* d, Buf* out) { d_ = d; out_ = out; }
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint64_t st = (uint64_t)start_, iv = (uint64_t)i_, ev = (uint64_t)em_;
++    return in.CheckpointSave(w) && w->WritePod(st) && w->WritePod(iv) && w->WritePod(ev) &&
++           w->WritePod(L_) && w->WriteRaw(tb_, sizeof(tb_));
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint64_t st = 0, iv = 0, ev = 0;
++    if (!in.CheckpointLoad(r) || !r->ReadPod(&st) || !r->ReadPod(&iv) || !r->ReadPod(&ev) ||
++        !r->ReadPod(&L_) || !r->ReadRaw(tb_, sizeof(tb_))) return false;
++    start_ = (size_t)st; i_ = (size_t)iv; em_ = (size_t)ev;
++    return true;
++  }
++#endif
+ };
+ 
+ // title^-1: page state, bold flag and title on the OUTPUT (the stream after a/an).
+@@ -797,6 +883,30 @@ class TitelDec {
+   uint8_t tt_[601];                                  // title line of the page (output), capped at 601
+   size_t tn_ = 0;
+   CList L_;
++#if CMX_CHECKPOINT
++ public:
++  void Bind(const Dict* d, Buf* out) { d_ = d; out_ = out; }
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint64_t on_u = (uint64_t)on, ns_u = (uint64_t)nsig, st = (uint64_t)start_;
++    uint64_t iv = (uint64_t)i_, ev = (uint64_t)em_, an = (uint64_t)ank_, tn_u = (uint64_t)tn_;
++    return in.CheckpointSave(w) &&
++           w->WritePod(on_u) && w->WritePod(ns_u) && w->WritePod(lastsig) &&
++           w->WritePod(st) && w->WritePod(iv) && w->WritePod(ev) &&
++           w->WritePod(P_) && w->WritePod(sh_) && w->WritePod(an) &&
++           w->WriteRaw(tt_, sizeof(tt_)) && w->WritePod(tn_u) && w->WritePod(L_);
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint64_t on_u = 0, ns_u = 0, st = 0, iv = 0, ev = 0, an = 0, tn_u = 0;
++    if (!in.CheckpointLoad(r) ||
++        !r->ReadPod(&on_u) || !r->ReadPod(&ns_u) || !r->ReadPod(&lastsig) ||
++        !r->ReadPod(&st) || !r->ReadPod(&iv) || !r->ReadPod(&ev) ||
++        !r->ReadPod(&P_) || !r->ReadPod(&sh_) || !r->ReadPod(&an) ||
++        !r->ReadRaw(tt_, sizeof(tt_)) || !r->ReadPod(&tn_u) || !r->ReadPod(&L_)) return false;
++    on = (size_t)on_u; nsig = (size_t)ns_u; start_ = (size_t)st;
++    i_ = (size_t)iv; em_ = (size_t)ev; ank_ = (size_t)an; tn_ = (size_t)tn_u;
++    return true;
++  }
++#endif
+ };
+ 
+ // a/an^-1: length-preserving; a site waits until its follow word is complete, later sites are decided anyway
+@@ -858,6 +968,31 @@ class AanDec {
+   Buf* out_ = nullptr;
+   size_t* pend_ = nullptr;
+   size_t np_ = 0, cp_ = 0;
++#if CMX_CHECKPOINT
++ public:
++  void Bind(const Dict* d, Buf* out) { d_ = d; out_ = out; }
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint64_t dn = (uint64_t)done, st = (uint64_t)start_, iv = (uint64_t)i_, np_u = (uint64_t)np_;
++    if (!in.CheckpointSave(w) || !w->WritePod(dn) || !w->WritePod(st) ||
++        !w->WritePod(iv) || !w->WritePod(np_u)) return false;
++    if (np_u > 0 && !w->WriteRaw(pend_, (size_t)np_u * sizeof(size_t))) return false;
++    return true;
++  }
++  bool CheckpointLoad(ckpt::Reader* r) {
++    uint64_t dn = 0, st = 0, iv = 0, np_u = 0;
++    if (!in.CheckpointLoad(r) || !r->ReadPod(&dn) || !r->ReadPod(&st) ||
++        !r->ReadPod(&iv) || !r->ReadPod(&np_u)) return false;
++    Free();
++    done = (size_t)dn; start_ = (size_t)st; i_ = (size_t)iv; np_ = (size_t)np_u;
++    if (np_u > 0) {
++      cp_ = (size_t)np_u;
++      pend_ = (size_t*)malloc(cp_ * sizeof(size_t));
++      if (!pend_) { out_->err = true; return false; }
++      if (!r->ReadRaw(pend_, cp_ * sizeof(size_t))) return false;
++    }
++    return true;
++  }
++#endif
+ };
+ 
+ // The decoder chain link^-1 -> titel2^-1 -> a/an^-1; the caller appends the coder stream to link.in.b.
+@@ -872,6 +1007,18 @@ struct Kette {
+   void Run(bool fin) { link.Run(fin); titel.Run(fin); aan.Run(fin); }
+   bool Err() const { return link.in.b.err || titel.in.b.err || aan.in.b.err; }
+   void Free() { link.in.b.Free(); titel.in.b.Free(); aan.in.b.Free(); aan.Free(); }
++#if CMX_CHECKPOINT
++  void Bind(const Dict* d, Buf* out) {
++    link.Bind(d, &titel.in.b); titel.Bind(d, &aan.in.b); aan.Bind(d, out);
++  }
++  bool CheckpointSave(ckpt::Writer* w) const {
++    return link.CheckpointSave(w) && titel.CheckpointSave(w) && aan.CheckpointSave(w);
++  }
++  bool CheckpointLoad(ckpt::Reader* r, const Dict* d, Buf* out) {
++    Bind(d, out);
++    return link.CheckpointLoad(r) && titel.CheckpointLoad(r) && aan.CheckpointLoad(r);
++  }
++#endif
+ };
+ 
+ // Inverse of Enc over a whole buffer: out = original (the stream before the three stages).
+@@ -952,6 +1099,30 @@ class Sicht {
+   size_t frei_n_ = 0, nsig_ = 0;
+   uint64_t t_ = 0;
+   bool nach_ = false, tok_ = false, jetzt_ = false;
++#if CMX_CHECKPOINT
++ public:
++  bool CheckpointSave(ckpt::Writer* w) const {
++    uint64_t fn_u = (uint64_t)frei_n_, ns_u = (uint64_t)nsig_;
++    return k_.CheckpointSave(w) && ob_.CheckpointSave(w) && tit_.CheckpointSave(w) &&
++           w->WritePod(ob0_) && w->WritePod(frei_a_) && w->WritePod(fertig_) &&
++           w->WritePod(letzt_) && w->WritePod(ta_) && w->WritePod(tn_) &&
++           w->WritePod(fn_u) && w->WritePod(ns_u) && w->WritePod(t_) &&
++           w->WritePod(nach_) && w->WritePod(tok_) && w->WritePod(jetzt_);
++  }
++  bool CheckpointLoad(ckpt::Reader* r, const Dict& live_dict) {
++    uint64_t fn_u = 0, ns_u = 0;
++    d_ = live_dict;
++    if (!k_.CheckpointLoad(r, &d_, &ob_) ||
++        !ob_.CheckpointLoad(r) || !tit_.CheckpointLoad(r) ||
++        !r->ReadPod(&ob0_) || !r->ReadPod(&frei_a_) || !r->ReadPod(&fertig_) ||
++        !r->ReadPod(&letzt_) || !r->ReadPod(&ta_) || !r->ReadPod(&tn_) ||
++        !r->ReadPod(&fn_u) || !r->ReadPod(&ns_u) || !r->ReadPod(&t_) ||
++        !r->ReadPod(&nach_) || !r->ReadPod(&tok_) || !r->ReadPod(&jetzt_)) return false;
++    frei_n_ = (size_t)fn_u; nsig_ = (size_t)ns_u;
++    k_.Bind(&d_, &ob_);
++    return true;
++  }
++#endif
+ };
+ 
+ }  // namespace rule_stages
 diff --git a/src/runner.cpp b/src/runner.cpp
-index 487d350..4b71ec4 100644
+index 487d350..c383bcd 100644
 --- a/src/runner.cpp
 +++ b/src/runner.cpp
 @@ -7,6 +7,16 @@
@@ -3469,7 +3723,7 @@ index 487d350..4b71ec4 100644
  
  #include "preprocess/preprocessor.h"
  #include "coder/encoder.h"
-@@ -578,6 +588,625 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
+@@ -578,6 +588,637 @@ __attribute__((noinline)) static void AfterStreamByte(Predictor* p, unsigned cha
    (void)p; (void)c;
  }
  
@@ -3497,6 +3751,9 @@ index 487d350..4b71ec4 100644
 +      !w->WritePod(metablock::zw::bytes) || !w->WritePod(metablock::zw::bits) ||
 +      !w->WritePod(rule_view::anker) || !w->WritePod(rule_view::gefuettert) ||
 +      !w->WritePod(rule_view::t8) || !w->WritePod(rule_view::z3_orig) ||
++      !w->WriteTag(ckpt::TAG_RULEVIEW) ||
++      !rule_view::dict.CheckpointSave(w) ||
++      !rule_view::sicht.CheckpointSave(w) ||
 +      !w->WritePod(alias_prompt::g_rest) || !w->WritePod(tf_author_prompt::g_ist_autor) ||
 +      !w->WritePod(timestamp_skip::g_an) || !w->WritePod(tf_copy_end::g_nach) ||
 +      !w->WritePod(mixer_lr::g_layer) ||
@@ -3563,6 +3820,9 @@ index 487d350..4b71ec4 100644
 +      !write_svec(census_title::kontext) ||
 +      !write_svec(census_title::zusaetze) ||
 +      !write_str(census_block::rech_anker)) return false;
++  fprintf(stderr, "[CMX_CKPT] rule_view(save): anker=%lld gef=%lld dict_n=%d letzt=%lld ob0=%lld fertig=%lld\n",
++          rule_view::anker, rule_view::gefuettert, rule_view::dict.n,
++          rule_view::sicht.Letzt(), rule_view::sicht.Basis(), rule_view::sicht.Fertig());
 +  return true;
 +}
 +
@@ -3593,6 +3853,9 @@ index 487d350..4b71ec4 100644
 +      !r->ReadPod(&metablock::zw::bytes) || !r->ReadPod(&metablock::zw::bits) ||
 +      !r->ReadPod(&rule_view::anker) || !r->ReadPod(&rule_view::gefuettert) ||
 +      !r->ReadPod(&rule_view::t8) || !r->ReadPod(&rule_view::z3_orig) ||
++      !r->ExpectTag(ckpt::TAG_RULEVIEW) ||
++      !rule_view::dict.CheckpointLoad(r) ||
++      !rule_view::sicht.CheckpointLoad(r, rule_view::dict.D()) ||
 +      !r->ReadPod(&alias_prompt::g_rest) || !r->ReadPod(&tf_author_prompt::g_ist_autor) ||
 +      !r->ReadPod(&timestamp_skip::g_an) || !r->ReadPod(&tf_copy_end::g_nach) ||
 +      !r->ReadPod(&mixer_lr::g_layer) ||
@@ -3704,6 +3967,9 @@ index 487d350..4b71ec4 100644
 +      !read_svec(&census_title::kontext) ||
 +      !read_svec(&census_title::zusaetze) ||
 +      !read_str(&census_block::rech_anker)) return false;
++  fprintf(stderr, "[CMX_CKPT] rule_view(load): anker=%lld gef=%lld dict_n=%d letzt=%lld ob0=%lld fertig=%lld\n",
++          rule_view::anker, rule_view::gefuettert, rule_view::dict.n,
++          rule_view::sicht.Letzt(), rule_view::sicht.Basis(), rule_view::sicht.Fertig());
 +  return true;
 +}
 +
@@ -4095,7 +4361,7 @@ index 487d350..4b71ec4 100644
  void Compress(unsigned long long input_bytes, FILE* is,
      FILE* os, unsigned long long* output_bytes, Predictor* p) {
    Encoder e(os, p);
-@@ -591,12 +1220,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
+@@ -591,12 +1232,24 @@ void Compress(unsigned long long input_bytes, FILE* is,
    const size_t buffer_size = sizeof buffer;
    unsigned long long pos = 0;
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -4120,7 +4386,7 @@ index 487d350..4b71ec4 100644
        unsigned char c = static_cast<unsigned char>(buffer[i]);
        p->SemByteStart(sem_pb);
        sem_pb = c;
-@@ -669,7 +1310,20 @@ void Decompress(unsigned long long output_length, FILE* is,
+@@ -669,7 +1322,20 @@ void Decompress(unsigned long long output_length, FILE* is,
    unsigned long long prog_left = 1;
    ClearOutput();
    int sem_pb = 0;   // the previous stream byte (0 before the first)
@@ -4142,7 +4408,7 @@ index 487d350..4b71ec4 100644
      int byte = 1;
      p->SemByteStart(sem_pb);
      const int zw = p->Tf1ZwangByte();
-@@ -736,7 +1390,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
+@@ -736,7 +1402,14 @@ bool Store(const std::string& input_path, const std::string& temp_path,
      unsigned long long* input_bytes, unsigned long long* output_bytes) {
    FILE* data_in = fopen(input_path.c_str(), "rb");
    if (!data_in) return false;
@@ -4157,7 +4423,7 @@ index 487d350..4b71ec4 100644
    if (!data_out) return false;
    fseek(data_in, 0L, SEEK_END);
    *input_bytes = ftell(data_in);
-@@ -803,7 +1464,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -803,7 +1476,14 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    FILE* temp_in = fopen(temp_path.c_str(), "rb");
    if (!temp_in) return false;
  
@@ -4172,7 +4438,7 @@ index 487d350..4b71ec4 100644
    if (!data_out) return false;
  
    fseek(temp_in, 0L, SEEK_END);
-@@ -815,7 +1483,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
+@@ -815,7 +1495,11 @@ bool RunCompression(bool enable_preprocess, const std::string& input_path,
    vocab_frozen::g_aux = true;
  #endif
    vocab_frozen::FillVocab(&vocab);
@@ -4184,7 +4450,7 @@ index 487d350..4b71ec4 100644
  
    dict_article::strom = temp_bytes;
    dict_article::wrt = dictionary != NULL;
-@@ -855,7 +1527,14 @@ bool RunDecompression(const std::string& input_path,
+@@ -855,7 +1539,14 @@ bool RunDecompression(const std::string& input_path,
      Predictor p(vocab);
      HUGEPAGE_COLLAPSE("d-init");
  
@@ -4199,7 +4465,7 @@ index 487d350..4b71ec4 100644
      if (!temp_out) return false;
  
      console_progress::PhaseEnd();   // "pretraining ..." ends here
-@@ -958,6 +1637,9 @@ int main(int argc, char** argv) {
+@@ -958,6 +1649,9 @@ int main(int argc, char** argv) {
      return Help();
    }
  #endif

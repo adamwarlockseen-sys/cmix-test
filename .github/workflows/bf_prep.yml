@@ -31,6 +31,7 @@ jobs:
           git clone https://github.com/RileyLeff/cmix-neif-brainfreeze.git bf_src
           git -C bf_src checkout "$BF_COMMIT"
           git -C bf_src apply "$GITHUB_WORKSPACE/patches/bf_checkpoint.patch"
+          python3 "$GITHUB_WORKSPACE/scripts/audit_ckpt_state.py" /mnt/work/prep/bf_src
           cp -a bf_src bf_clean_src
           cp -a bf_src bf_ckpt_src
 

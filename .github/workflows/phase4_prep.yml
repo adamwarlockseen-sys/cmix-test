@@ -67,6 +67,7 @@ jobs:
           patch -p1 < "$GITHUB_WORKSPACE/patches/prod_bitlstm_reset_policy.patch"
           patch -p1 < "$GITHUB_WORKSPACE/patches/prod_fastweights_range.patch"
           patch -p1 < "$GITHUB_WORKSPACE/patches/prod_checkpoint.patch"
+          python3 "$GITHUB_WORKSPACE/scripts/audit_ckpt_state.py" /mnt/work/prep/src_clean
           cd /mnt/work/prep
           cp -a src_clean src_ckpt
 

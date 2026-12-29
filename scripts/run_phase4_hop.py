@@ -241,15 +241,40 @@ def main():
         hf_download(api, scratch_repo, f"{args.resume_prefix}/{partial_name}", partial_path)
         try:
             import shutil
-            hf_download(api, scratch_repo, f"{args.resume_prefix}/dot_dict", work / ".dict")
-            shutil.copy2(work / ".dict", work / ".dict.ta")
-            print("[PHASE4] restored .dict + .dict.ta from checkpoint bundle", flush=True)
+            hf_download(api, scratch_repo, f"{args.resume_prefix}/dot_dict", work / "dot_dict_saved")
+            shutil.copy2(work / "dot_dict_saved", work / ".dict")
+            shutil.copy2(work / "dot_dict_saved", work / ".dict.ta")
+            print("[PHASE4] restored dot_dict_saved -> .dict + .dict.ta", flush=True)
         except Exception:
             pass
         env["CMX_CKPT_RESUME_DIR"] = str(ckpt_in)
 
+    # Keep .dict / .dict.ta present if self_extract_decomp() or text_start_pack removes them before CheckpointLoad()
+    import shutil, threading
+    _stop_dict = threading.Event()
+    _saved_dict = work / "dot_dict_saved"
+    def _dict_keeper():
+        while not _stop_dict.is_set():
+            if _saved_dict.exists():
+                for _nm in (".dict", ".dict.ta"):
+                    _dst = work / _nm
+                    if not _dst.exists():
+                        try:
+                            shutil.copy2(_saved_dict, _dst)
+                        except OSError:
+                            pass
+            time.sleep(0.05)
+    _dt = None
+    if args.mode == "decode" and _saved_dict.exists():
+        _dt = threading.Thread(target=_dict_keeper, daemon=True)
+        _dt.start()
     log_path = work / "hop.log"
-    telemetry = run_monitored(cmd, work, env, log_path, partial_path)
+    try:
+        telemetry = run_monitored(cmd, work, env, log_path, partial_path)
+    finally:
+        _stop_dict.set()
+        if _dt is not None:
+            _dt.join(timeout=2.0)
     if log_path.exists():
         print(log_path.read_text(errors="replace"), flush=True)
     subprocess.run(["sync"], check=False)
